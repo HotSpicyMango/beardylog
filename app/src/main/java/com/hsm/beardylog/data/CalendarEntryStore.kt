@@ -18,7 +18,9 @@ class CalendarEntryStore(context: Context) {
         prefs.getBoolean(key(date, "task_$label"), false)
 
     fun saveCheckedValue(date: LocalDate, label: String, checked: Boolean) {
-        prefs.edit().putBoolean(key(date, "task_$label"), checked).apply()
+        // 해제는 키를 지운다. false를 남기면 체크했다 푼 날짜마다 값이 영영 쌓인다.
+        val taskKey = key(date, "task_$label")
+        prefs.edit().apply { if (checked) putBoolean(taskKey, true) else remove(taskKey) }.apply()
     }
 
     fun textValue(date: LocalDate, field: String): String =

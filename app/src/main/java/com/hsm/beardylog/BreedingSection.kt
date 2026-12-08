@@ -77,6 +77,14 @@ internal class BreedingSection(private val activity: MainActivity) {
 
     fun hasOpenDetail(): Boolean = detailPairId != null
 
+    /** 예측 뒤로가기 동안 상세 뒤에 깔 목록 화면. 열린 상세 상태는 그대로 둔다. */
+    fun createBackPreview(): View? {
+        if (activity.isWide) return null
+        val saved = detailPairId ?: return null
+        detailPairId = null
+        return try { createContentView() } finally { detailPairId = saved }
+    }
+
     fun refresh() {
         if (activity.currentSection != MainActivity.MainSection.BREEDING) return
         activity.replaceTopContentKeepingScroll(createContentView())

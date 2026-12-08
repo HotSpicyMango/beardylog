@@ -155,12 +155,17 @@ class ProfileBackupManager(
     }
 
     private fun copyPhotoInto(zip: ZipOutputStream, entryName: String, uriValue: String): Boolean {
-        val bytes = runCatching {
-            appContext.contentResolver.openInputStream(Uri.parse(uriValue))?.use { it.readBytes() }
-        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return false
-        zip.putNextEntry(ZipEntry(entryName))
-        zip.write(bytes)
-        zip.closeEntry()
+        val input = runCatching { appContext.contentResolver.openInputStream(Uri.parse(uriValue)) }.getOrNull()
+            ?.buffered() ?: return false
+        input.use {
+            // 빈 파일·읽기 실패는 건너뛴다. 엔트리를 연 뒤 실패하면 ZIP이 깨지므로 첫 바이트를 먼저 확인한다.
+            it.mark(1)
+            if (runCatching { it.read() }.getOrDefault(-1) == -1) return false
+            it.reset()
+            zip.putNextEntry(ZipEntry(entryName))
+            it.copyTo(zip)
+            zip.closeEntry()
+        }
         return true
     }
 

@@ -24,6 +24,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 class ReptileDetailActivity : AppBaseActivity() {
+    override val swipeBackEnabled get() = true
     private lateinit var binding: ActivityReptileDetailBinding
     private lateinit var viewModel: ReptileViewModel
     private var currentId = -1L
@@ -42,7 +43,7 @@ class ReptileDetailActivity : AppBaseActivity() {
         }
         binding.toolbar.setNavigationOnClickListener { view ->
             view.clickHaptic()
-            finish()
+            closeLikeBackGesture()
         }
         binding.editButton.setOnClickListener { view ->
             view.clickHaptic()

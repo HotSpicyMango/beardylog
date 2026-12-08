@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.widget.ArrayAdapter
-import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.widget.doAfterTextChanged
@@ -24,6 +23,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 class ReptileEditActivity : AppBaseActivity() {
+    override val swipeBackEnabled get() = true
+    override fun canSwipeBack() = !hasUnsavedChanges()
+    override fun onSwipeBackRefused() = requestClose()
     private lateinit var binding: ActivityReptileEditBinding
     private lateinit var viewModel: ReptileViewModel
     private var editing: Reptile? = null
@@ -66,13 +68,8 @@ class ReptileEditActivity : AppBaseActivity() {
         binding.toolbar.navigationIcon?.let { DrawableCompat.setTint(it, appColor(R.color.text_primary)) }
         binding.toolbar.setNavigationOnClickListener { view ->
             view.clickHaptic()
-            requestClose()
+            closeLikeBackGesture()
         }
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                requestClose()
-            }
-        })
         binding.nameInput.doAfterTextChanged { binding.nameInputLayout.error = null }
         binding.genderInput.setAdapter(ArrayAdapter(this, android.R.layout.simple_list_item_1, genderOptions))
         binding.genderInput.setText("미구분", false)

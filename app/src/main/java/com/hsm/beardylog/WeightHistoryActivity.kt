@@ -26,6 +26,7 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
 class WeightHistoryActivity : AppBaseActivity() {
+    override val swipeBackEnabled get() = true
     private lateinit var binding: ActivityWeightHistoryBinding
     private lateinit var database: AppDatabase
     private var reptileId = -1L
@@ -68,7 +69,7 @@ class WeightHistoryActivity : AppBaseActivity() {
         }
         binding.toolbar.setNavigationOnClickListener { view ->
             view.clickHaptic()
-            finish()
+            closeLikeBackGesture()
         }
         binding.addWeightButton.setOnClickListener { view ->
             view.clickHaptic()

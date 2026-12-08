@@ -112,6 +112,23 @@ internal class CalendarSection(private val activity: MainActivity) {
         return false
     }
 
+    /** 예측 뒤로가기 동안 하루 상세 뒤에 깔 달력 화면. 저장 안 한 변경이 있으면 저장 여부를 물어야 하므로 밀지 않는다. */
+    fun createBackPreview(): View? {
+        if (activity.isWide) return null // 넓은 화면은 다른 탭 상세처럼 밀지 않고 닫는다
+        val date = calendarDetailDate ?: return null
+        calendarDetailEditor?.let { e ->
+            if (hasUnsavedCalendarDetailChanges(e.date, e.taskChecks, e.hospitalInput, e.medicineInput, e.memoInput)) return null
+        }
+        val savedScrollY = calendarState.scrollY
+        // 실제 닫기(returnToCalendarFromDetail(resetScroll = true))와 같은 모습으로 만든다
+        calendarDetailDate = null
+        calendarState.scrollY = 0
+        return try { createCalendarContentView() } finally {
+            calendarDetailDate = date
+            calendarState.scrollY = savedScrollY
+        }
+    }
+
     fun createCalendarContentView(): View {
         calendarDetailDate?.let { date ->
             val detailMonth = YearMonth.from(date)
@@ -646,14 +663,25 @@ internal class CalendarSection(private val activity: MainActivity) {
                     textSize = 16f
                     isChecked = calendarCheckedValue(date, label)
                     setTextColor(resColor(R.color.text_primary))
-                    layoutParams = LinearLayout.LayoutParams(match, dp(44))
+                    // 누르기는 감싼 행이 받아 눌림 배경이 카드 끝까지 차게 한다
+                    isClickable = false
+                    isFocusable = false
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }
                 taskChecks[label] = checkBox
-                addView(checkBox)
+                addView(FrameLayout(context).apply {
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = label
+                    accessibilityDelegate = checkableAccessibility(checkBox)
+                    setOnClickListener { checkBox.toggle() }
+                    addView(checkBox, FrameLayout.LayoutParams(match, dp(44)))
+                })
             }
             addSettingsDivider()
             addView(calendarInputRow("병원", hospitalInput, "병원 기록 지우기"))
             addView(calendarInputRow("약", medicineInput, "약 기록 지우기"))
+            bleedPressableRows(dp(16), dp(16))
         })
         content.addView(settingsCard {
             addView(LinearLayout(context).apply {

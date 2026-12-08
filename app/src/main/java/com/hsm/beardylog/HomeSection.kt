@@ -9,7 +9,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
 import com.bumptech.glide.Glide
-import com.hsm.beardylog.data.CareLog
 import com.hsm.beardylog.data.CareSchedule
 import com.hsm.beardylog.data.Reptile
 import com.hsm.beardylog.data.WeightChartPreferences
@@ -29,9 +28,12 @@ import java.time.format.DateTimeFormatter
 internal class HomeSection(private val activity: MainActivity) {
 
     private var schedules: List<CareSchedule> = emptyList()
-    private var careLogs: List<CareLog> = emptyList()
+    /** (scheduleId, epochDay) → 상태. 한 날짜에 기록은 하나뿐이다(CareLogDao.setStatus). */
+    private var careLogStatus: Map<Pair<Long, Long>, String> = emptyMap()
     private var profileSortMode = 0
     private var initialProfileSelectionResolved = false
+    /** 체중 그래프를 마지막으로 불러온 개체. 식단 체크처럼 체중과 무관한 갱신마다 DB를 다시 읽지 않게 한다. */
+    private var weightLoadedReptileId: Long? = null
     private val dayLabels = listOf("월", "화", "수", "목", "금", "토", "일")
 
     // ---- MainActivity가 호출하는 진입점 ----
@@ -92,6 +94,7 @@ internal class HomeSection(private val activity: MainActivity) {
         refreshProfileSheet?.invoke()
         renderInlinePicker()
         if (selected == null) {
+            weightLoadedReptileId = null
             activity.binding.plannedCareList.removeAllViews()
             activity.binding.plannedCareList.addView(TextView(activity).apply {
                 text = "선택된 개체가 없어요"
@@ -153,7 +156,7 @@ internal class HomeSection(private val activity: MainActivity) {
         }
         renderPlannedCare(selected.id)
         activity.binding.weightPeriodLabel.text = WeightChartPreferences.homePeriod(activity).displayName
-        loadWeightHistory(selected.id)
+        if (weightLoadedReptileId != selected.id) loadWeightHistory(selected.id)
     }
 
     /** 개체 목록이나 정렬이 바뀌었을 때. 카드와(열려 있으면) 선택 시트를 다시 그린다. */
@@ -230,17 +233,15 @@ internal class HomeSection(private val activity: MainActivity) {
         val today = LocalDate.now()
         return schedules.any { schedule ->
             schedule.reptileId == reptileId && schedule.isDiet() && schedule.isScheduledOn(today) &&
-                careLogs.none { it.scheduleId == schedule.id && it.completedDate == today.toEpochDay() && it.status == "완료" }
+                careLogStatus[schedule.id to today.toEpochDay()] != "완료"
         }
     }
 
     private fun showProfileSheet() {
         val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(activity)
         var query = ""
-        val surface = activity.appColor(R.color.surface_card)
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(surface)
             setPadding(dp(20), dp(20), dp(20), dp(24))
         }
         val sortButton = TextView(activity).apply {
@@ -388,7 +389,8 @@ internal class HomeSection(private val activity: MainActivity) {
         val width = container.width - container.paddingStart - container.paddingEnd
         if (width <= 0) {
             // 첫 레이아웃 전에는 폭을 모르므로 레이아웃이 끝난 뒤 다시 그린다
-            container.post { if (container.width > 0) renderInlinePicker() }
+            // 그 사이 화면이 다시 만들어졌으면(크기·테마 변경) 닫힌 옛 화면에서 그리지 않는다
+            container.post { if (!activity.isDestroyed && container.width > 0) renderInlinePicker() }
             return
         }
         val columns = (width / dp(PROFILE_CELL_MIN_WIDTH_DP)).coerceAtLeast(3)
@@ -427,6 +429,8 @@ internal class HomeSection(private val activity: MainActivity) {
             if (activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)) setBackgroundResource(ripple.resourceId)
             setOnClickListener { view -> view.clickHaptic(); showProfileSheet() }
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        // "전체 보기" 눌림 배경을 카드 좌우·아래 끝까지 채운다(피커 안쪽 여백: 좌우 10dp, 아래 12dp)
+        container.bleedPressableRows(dp(10), dp(12))
     }
 
     /** 시트의 개체 칸: 동그란 사진(오늘 식단 미실시면 빨간 점) + 이름. reptile이 null이면 "프로필 추가" 칸. */
@@ -496,6 +500,7 @@ internal class HomeSection(private val activity: MainActivity) {
     }
 
     internal fun loadWeightHistory(reptileId: Long) {
+        weightLoadedReptileId = reptileId
         activity.lifecycleScope.launch {
             val records = withContext(Dispatchers.IO) { activity.database.weightRecordDao().allForReptile(reptileId) }
             if (activity.selectedReptileId != reptileId) return@launch
@@ -534,8 +539,9 @@ internal class HomeSection(private val activity: MainActivity) {
             schedules = it
             renderDashboard()
         }
-        activity.database.careLogDao().observeAll().observe(activity) {
-            careLogs = it
+        // 홈은 오늘 기록만 본다. 시작일 이후로 묶으면 앱이 며칠 살아 있어도 '오늘'은 늘 범위 안이다.
+        activity.database.careLogDao().observeSince(LocalDate.now().toEpochDay()).observe(activity) { logs ->
+            careLogStatus = logs.associate { (it.scheduleId to it.completedDate) to it.status }
             renderDashboard()
         }
     }
@@ -580,13 +586,16 @@ internal class HomeSection(private val activity: MainActivity) {
         }
         activity.binding.plannedCareList.addView(activity.settingsCard(verticalPaddingDp = 6) {
             occurrences.forEachIndexed { index, (schedule, date) ->
-                val status = careLogs.firstOrNull { it.scheduleId == schedule.id && it.completedDate == date.toEpochDay() }?.status ?: "미실시"
+                val status = careLogStatus[schedule.id to date.toEpochDay()] ?: "미실시"
                 if (index > 0) addView(View(context).apply {
+                    tag = CARD_DIVIDER_TAG
                     setBackgroundColor(activity.appColor(R.color.forest_light))
                     layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply { marginStart = dp(40) }
                 })
                 addView(reminderRow(schedule, date, status))
             }
+            // 눌림 배경이 카드 끝까지 차도록(공용 카드 안쪽 여백: 좌우 16dp, 위아래 6dp)
+            bleedPressableRows(dp(16), dp(6))
         })
     }
 

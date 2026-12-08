@@ -15,6 +15,7 @@ import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -44,6 +45,12 @@ abstract class AppBaseActivity : AppCompatActivity() {
     internal val isWide: Boolean get() = resources.getBoolean(R.bool.is_wide)
     private var briefToast: Toast? = null
 
+    /** 밀어서 닫기를 쓰는 하위 화면. 켜면 매니페스트에서도 Theme.Beardylog.SwipeBack 테마를 줘야 뒤 화면이 비쳐 보인다. */
+    protected open val swipeBackEnabled: Boolean = false
+    /** false면(저장 안 한 변경 등) 화면을 밀지 않고 [onSwipeBackRefused]로 넘긴다. */
+    protected open fun canSwipeBack(): Boolean = true
+    protected open fun onSwipeBackRefused() = finish()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(AppThemePreferences.selected(this).styleRes)
         super.onCreate(savedInstanceState)
@@ -55,6 +62,103 @@ abstract class AppBaseActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, R.anim.activity_pop_enter, R.anim.activity_pop_exit)
         }
+        openActivities += java.lang.ref.WeakReference(this)
+        if (swipeBackEnabled) {
+            theme.applyStyle(R.style.ThemeOverlay_Beardylog_SwipeBack, true) // 창이 만들어지는 setContentView 전에
+            installSwipeBack()
+        }
+    }
+
+    override fun onDestroy() {
+        openActivities.removeAll { it.get().let { a -> a == null || a === this } }
+        super.onDestroy()
+    }
+
+    private fun contentRoot(): View = findViewById(android.R.id.content)
+
+    /** 바로 아래에 깔린 화면(밀어낼 때 보이는 화면). 옆 칸에 나뉘어 뜬 화면은 한쪽만 밀리면 어색해서 따라 움직이지 않는다. */
+    private fun activityBehind(): AppBaseActivity? {
+        val index = openActivities.indexOfFirst { it.get() === this }
+        return openActivities.getOrNull(index - 1)?.get()?.takeUnless { it.isFinishing || it.isEmbeddedInSplit() }
+    }
+
+    private fun isEmbeddedInSplit(): Boolean =
+        androidx.window.embedding.ActivityEmbeddingController.getInstance(this).isActivityEmbedded(this)
+
+    /** 넓은 화면이나 메인 옆 칸에 뜬 상세: 칸이 좁아 isWide가 아니어도 밀어 보일 뒤 화면이 없어 그냥 닫는다. */
+    private fun sitsInSplitPane(): Boolean = isWide || isEmbeddedInSplit()
+
+    /**
+     * 설정 하위 화면과 같은 뒤로가기: 제스처를 따라 화면이 오른쪽으로 밀리고 뒤 화면은 왼쪽에서 따라 들어온다(패럴랙스).
+     * 놓으면 끝까지 밀려나며 닫히고, 되돌리면 제자리로 온다. 넓은 화면·옆 칸에 뜬 상세는 그냥 닫는다([sitsInSplitPane]).
+     */
+    private fun installSwipeBack() {
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            private var swiping = false
+
+            override fun handleOnBackStarted(backEvent: androidx.activity.BackEventCompat) {
+                swiping = !sitsInSplitPane() && canSwipeBack()
+            }
+
+            override fun handleOnBackProgressed(backEvent: androidx.activity.BackEventCompat) {
+                if (swiping) slideTo(backEvent.progress)
+            }
+
+            override fun handleOnBackCancelled() {
+                if (!swiping) return
+                swiping = false
+                val page = contentRoot()
+                page.animate().translationX(0f).setDuration(BACK_SLIDE_FINISH_MS).start()
+                activityBehind()?.contentRoot()?.let { behind ->
+                    behind.animate().translationX(-page.width * BACK_SLIDE_PARALLAX).setDuration(BACK_SLIDE_FINISH_MS)
+                        .withEndAction { behind.translationX = 0f }.start()
+                }
+            }
+
+            override fun handleOnBackPressed() {
+                swiping = false
+                if (sitsInSplitPane()) return finish()
+                if (!canSwipeBack()) return onSwipeBackRefused()
+                isEnabled = false
+                val page = contentRoot()
+                val behind = activityBehind()?.contentRoot()
+                // 버튼으로 닫을 때도 같은 위치에서 시작하도록 뒤 화면을 먼저 왼쪽에 둔다
+                if (page.translationX == 0f) behind?.translationX = -page.width * BACK_SLIDE_PARALLAX
+                behind?.animate()?.translationX(0f)?.setDuration(BACK_SLIDE_FINISH_MS)?.start()
+                page.animate().translationX(page.width.toFloat()).setDuration(BACK_SLIDE_FINISH_MS).withEndAction {
+                    behind?.translationX = 0f
+                    // 이미 밀려난 화면에 닫기 애니메이션을 한 번 더 입히지 않는다
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                        overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+                        finish()
+                    } else {
+                        finish()
+                        @Suppress("DEPRECATION")
+                        overridePendingTransition(0, 0)
+                    }
+                }.start()
+            }
+
+            private fun slideTo(progress: Float) {
+                val page = contentRoot()
+                page.animate().cancel()
+                page.translationX = page.width * progress
+                activityBehind()?.contentRoot()?.let { behind ->
+                    behind.animate().cancel()
+                    behind.translationX = -page.width * BACK_SLIDE_PARALLAX * (1f - progress)
+                }
+            }
+        })
+    }
+
+    /** 툴바 '<'도 제스처와 같은 경로(밀어서 닫기, 저장 확인)로 닫는다. */
+    protected fun closeLikeBackGesture() = onBackPressedDispatcher.onBackPressed()
+
+    private companion object {
+        /** 밀어서 닫기 화면들이 쌓인 순서(아래→위). 닫힐 때 뒤 화면을 찾는 데 쓴다. */
+        val openActivities = mutableListOf<java.lang.ref.WeakReference<AppBaseActivity>>()
+        const val BACK_SLIDE_FINISH_MS = 160L
+        const val BACK_SLIDE_PARALLAX = 0.25f
     }
 
     override fun setContentView(view: View?) {
@@ -119,7 +223,27 @@ abstract class AppBaseActivity : AppCompatActivity() {
 
     internal fun showBriefToast(message: String) {
         briefToast?.cancel()
-        briefToast = Toast.makeText(this, message, Toast.LENGTH_SHORT).also { toast ->
+        val density = resources.displayMetrics.density
+        // 테마 색 대신 무채색으로: 시스템 토스트는 테마/기기마다 색이 달라 앱 화면과 어울리지 않는다
+        val label = TextView(this).apply {
+            text = message
+            textSize = 14f
+            setTextColor(appColor(R.color.toast_text))
+            setPadding((18 * density).toInt(), (11 * density).toInt(), (18 * density).toInt(), (11 * density).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 22 * density
+                setColor(appColor(R.color.toast_background))
+            }
+        }
+        // shortcut: setView는 지원 중단 API지만 앱이 앞에 있을 땐 동작하고, 화면을 닫은 뒤에도 보여야 해서 오버레이 대신 쓴다
+        @Suppress("DEPRECATION")
+        val barHeight = findViewById<View>(R.id.bottomNavWrapper)?.takeIf { it.isShown }?.height ?: 0
+        briefToast = Toast(this).apply {
+            view = label
+            duration = Toast.LENGTH_SHORT
+            // 떠 있는 하단바를 가리지 않게 그 위에 띄운다
+            setGravity(android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL, 0, barHeight + (24 * density).toInt())
+        }.also { toast ->
             toast.show()
             window.decorView.postDelayed({ toast.cancel() }, 1500L)
         }
@@ -228,7 +352,7 @@ internal fun Context.backBar(label: String, onBack: () -> Unit): View = LinearLa
     addView(android.widget.TextView(context).apply {
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         text = label
-        textSize = 17f
+        textSize = 19f
         typeface = resources.pretendardBold()
         setTextColor(appColor(R.color.text_primary))
     })
@@ -248,6 +372,58 @@ internal fun Context.settingsCard(verticalPaddingDp: Int = 16, content: LinearLa
             content()
         })
     }
+
+/** 카드 안 구분선 표시. bleedPressableRows가 이 구분선의 위아래 여백을 행 안으로 넣는다. */
+internal const val CARD_DIVIDER_TAG = "card_divider"
+
+/**
+ * 눌림 배경이 글자 영역에만 작게 생기지 않도록, 카드 목록(this) 안의 누를 수 있는 행을 카드 좌우 끝과
+ * 위아래 구분선(또는 카드 끝)까지 넓힌다. 늘린 만큼 안쪽 여백을 더해 내용 위치는 그대로다.
+ * side·edge는 목록의 좌우·위아래 안쪽 여백.
+ */
+internal fun LinearLayout.bleedPressableRows(side: Int, edge: Int) {
+    // 넓힌 행이 목록 여백 안쪽에서 잘리지 않게 한다(바깥 둥근 모서리는 카드가 잘라 준다)
+    clipToPadding = false
+    fun divider(index: Int) = getChildAt(index)?.takeIf { it.tag == CARD_DIVIDER_TAG }
+    for (i in 0 until childCount) {
+        val row = getChildAt(i)
+        if (!row.isClickable || row is MaterialButton) continue
+        val top = if (i == 0) edge else divider(i - 1)?.let { d ->
+            (d.layoutParams as ViewGroup.MarginLayoutParams).run { bottomMargin.also { bottomMargin = 0 } }
+        } ?: 0
+        val bottom = if (i == childCount - 1) edge else divider(i + 1)?.let { d ->
+            (d.layoutParams as ViewGroup.MarginLayoutParams).run { topMargin.also { topMargin = 0 } }
+        } ?: 0
+        if (row.background == null) {
+            val selectable = android.util.TypedValue()
+            if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, selectable, true)) {
+                row.setBackgroundResource(selectable.resourceId)
+            }
+        }
+        row.setPadding(row.paddingLeft + side, row.paddingTop + top, row.paddingRight + side, row.paddingBottom + bottom)
+        row.minimumHeight += top + bottom
+        row.layoutParams = (row.layoutParams as? LinearLayout.LayoutParams
+            ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)).apply {
+            width = ViewGroup.LayoutParams.MATCH_PARENT
+            leftMargin -= side
+            rightMargin -= side
+            // 구분선 여백은 위에서 0으로 줄여 행이 이미 그 자리를 차지하므로, 카드 끝 쪽만 당긴다
+            if (i == 0) topMargin -= top
+            if (i == childCount - 1) bottomMargin -= bottom
+        }
+    }
+}
+
+/** 체크박스를 감싼 행이 대신 눌릴 때도 TalkBack이 체크 상태를 읽게 한다. */
+internal fun checkableAccessibility(checkBox: android.widget.CompoundButton) = object : View.AccessibilityDelegate() {
+    override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(host, info)
+        info.className = android.widget.CheckBox::class.java.name
+        info.isCheckable = true
+        info.isChecked = checkBox.isChecked
+        info.isEnabled = checkBox.isEnabled
+    }
+}
 
 /** 넓은 화면 목록·상세 2칸의 스크롤 위치. 데이터가 바뀌어 화면을 다시 그려도 두 칸이 보던 곳에 머물게 한다. */
 internal class PaneScrollState {

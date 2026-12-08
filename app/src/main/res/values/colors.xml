@@ -5,12 +5,12 @@
     <!-- Static fallbacks for non-themed contexts and previews. -->
     <color name="forest">#234059</color>
     <color name="button_primary">#234059</color>
-    <color name="button_on_primary">#FFFFFFFF</color>
-    <color name="forest_light">#DCEBF8</color>
-    <color name="surface_alt">#F2EADF</color>
-    <color name="surface_card">#F9F8F6</color>
-    <color name="text_primary">#15232B</color>
-    <color name="text_secondary">#5E707A</color>
+    <color name="button_on_primary">#F7F1E8</color>
+    <color name="forest_light">#DDE6EF</color>
+    <color name="surface_alt">#F3ECE2</color>
+    <color name="surface_card">#FBF8F3</color>
+    <color name="text_primary">#172430</color>
+    <color name="text_secondary">#5C6A75</color>
     <color name="danger">#BA1A1A</color>
     <color name="saturday">#1E5BD8</color>
 
@@ -20,47 +20,63 @@
     <color name="palette_danger">#BA1A1A</color>
 
     <color name="palette_ocean_accent">#234059</color>
-    <color name="palette_ocean_container">#DCEBF8</color>
-    <color name="palette_ocean_background">#F2EADF</color>
-    <color name="palette_ocean_surface">#F9F8F6</color>
+    <color name="palette_ocean_container">#DDE6EF</color>
+    <color name="palette_ocean_background">#F3ECE2</color>
+    <color name="palette_ocean_surface">#FBF8F3</color>
     <color name="palette_ocean_button">#234059</color>
-    <color name="palette_ocean_on_button">#F2EADF</color>
+    <color name="palette_ocean_on_button">#F7F1E8</color>
+    <color name="palette_ocean_text_primary">#172430</color>
+    <color name="palette_ocean_text_secondary">#5C6A75</color>
 
-    <color name="palette_forest_accent">#3F7652</color>
-    <color name="palette_forest_container">#DCEEDD</color>
-    <color name="palette_forest_background">#F5FAF6</color>
-    <color name="palette_forest_surface">#FFFFFFFF</color>
-    <color name="palette_forest_button">#3F7652</color>
+    <color name="palette_forest_accent">#2E6A46</color>
+    <color name="palette_forest_container">#DBEDE0</color>
+    <color name="palette_forest_background">#F3F8F3</color>
+    <color name="palette_forest_surface">#FFFFFF</color>
+    <color name="palette_forest_button">#34784F</color>
+    <color name="palette_forest_on_button">#FFFFFF</color>
+    <color name="palette_forest_text_primary">#17241C</color>
+    <color name="palette_forest_text_secondary">#5A6D61</color>
 
-    <color name="palette_lavender_accent">#74569A</color>
-    <color name="palette_lavender_container">#EADFF5</color>
-    <color name="palette_lavender_background">#FAF7FC</color>
-    <color name="palette_lavender_surface">#FFFFFFFF</color>
-    <color name="palette_lavender_button">#74569A</color>
+    <color name="palette_lavender_accent">#6A4C93</color>
+    <color name="palette_lavender_container">#ECE3F7</color>
+    <color name="palette_lavender_background">#F9F6FC</color>
+    <color name="palette_lavender_surface">#FFFFFF</color>
+    <color name="palette_lavender_button">#7553A5</color>
+    <color name="palette_lavender_on_button">#FFFFFF</color>
+    <color name="palette_lavender_text_primary">#241C30</color>
+    <color name="palette_lavender_text_secondary">#6C6280</color>
 
-    <color name="palette_rose_accent">#A84F6D</color>
-    <color name="palette_rose_container">#F7DEE7</color>
-    <color name="palette_rose_background">#FCF7F9</color>
+    <color name="palette_rose_accent">#B5386E</color>
+    <color name="palette_rose_container">#FCE4EC</color>
+    <color name="palette_rose_background">#FFF5F8</color>
     <color name="palette_rose_surface">#FFFFFFFF</color>
-    <color name="palette_rose_button">#A84F6D</color>
+    <color name="palette_rose_button">#C2417A</color>
+    <color name="palette_rose_on_button">#FFFFFFFF</color>
+    <color name="palette_rose_text_primary">#33202A</color>
+    <color name="palette_rose_text_secondary">#7A6370</color>
 
-    <color name="palette_coral_accent">#A95434</color>
-    <color name="palette_coral_container">#F9E2D8</color>
-    <color name="palette_coral_background">#FDF8F5</color>
-    <color name="palette_coral_surface">#FFFFFFFF</color>
-    <color name="palette_coral_button">#A95434</color>
+    <color name="palette_coral_accent">#A24E2E</color>
+    <color name="palette_coral_container">#FBE3D8</color>
+    <color name="palette_coral_background">#FFF7F3</color>
+    <color name="palette_coral_surface">#FFFFFF</color>
+    <color name="palette_coral_button">#B95834</color>
+    <color name="palette_coral_on_button">#FFFFFF</color>
+    <color name="palette_coral_text_primary">#2E1F19</color>
+    <color name="palette_coral_text_secondary">#78645B</color>
 
     <!-- 그레이(라이트): 검정 메인색에 맞춘 푸른 기 없는 무채색. 흰 카드가 배경과 구분되도록 배경을 한 톤 내림 -->
-    <color name="palette_slate_accent">#000000</color>
-    <color name="palette_slate_container">#E5E5E5</color>
-    <color name="palette_slate_background">#F2F2F2</color>
-    <color name="palette_slate_surface">#FFFFFFFF</color>
-    <color name="palette_slate_button">#000000</color>
-    <color name="palette_slate_on_button">#FFFFFFFF</color>
-    <color name="palette_slate_text_primary">#111111</color>
-    <color name="palette_slate_text_secondary">#6E6E6E</color>
+    <color name="palette_slate_accent">#1E1E1E</color>
+    <color name="palette_slate_container">#E6E6E6</color>
+    <color name="palette_slate_background">#F3F3F3</color>
+    <color name="palette_slate_surface">#FFFFFF</color>
+    <color name="palette_slate_button">#1E1E1E</color>
+    <color name="palette_slate_on_button">#FFFFFF</color>
+    <color name="palette_slate_text_primary">#161616</color>
+    <color name="palette_slate_text_secondary">#6A6A6A</color>
 
     <!-- 사진 없는 개체의 기본 이미지(무채색, 테마 무관) -->
     <color name="placeholder_eye">#FFFFFF</color>
     <color name="placeholder_pupil">#4A4A4A</color>
+    <color name="toast_background">#E6323232</color>
+    <color name="toast_text">#FFFFFFFF</color>
 </resources>

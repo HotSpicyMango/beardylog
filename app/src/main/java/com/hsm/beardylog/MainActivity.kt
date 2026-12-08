@@ -29,6 +29,7 @@ import com.hsm.beardylog.data.ReptileRepository
 import com.hsm.beardylog.data.WeightChartPreferences
 import com.hsm.beardylog.notification.NotificationSettings
 import com.hsm.beardylog.ui.BottomBarScrollBehavior
+import com.hsm.beardylog.ui.NavBarScrubber
 import com.hsm.beardylog.databinding.ActivityMainBinding
 import com.hsm.beardylog.databinding.ViewStartupIntroBinding
 import com.hsm.beardylog.viewmodel.ReptileViewModel
@@ -120,10 +121,11 @@ class MainActivity : AppBaseActivity() {
         decorView.addView(intro.root)
 
         val animator = ValueAnimator.ofFloat(0f, STARTUP_INTRO_DURATION_MS).apply {
-            duration = STARTUP_INTRO_DURATION_MS.toLong()
+            // 아래 단계 시각은 원래 1.8초 기준으로 두고, 재생만 짧게 해서 전체를 같은 비율로 빠르게 한다
+            duration = STARTUP_INTRO_PLAY_MS
             interpolator = LinearInterpolator()
             addUpdateListener {
-                val t = it.animatedValue as Float // 경과 시간(ms)
+                val t = it.animatedValue as Float // 1.8초 기준 타임라인 위치(ms)
                 intro.splashGlow.alpha = progress(t, 100f, 500f) * (1f - progress(t, 700f, 1200f))
                 intro.splashBlurLarge.alpha = progress(t, 150f, 500f) * (1f - progress(t, 600f, 850f))
                 intro.splashBlurMedium.alpha = progress(t, 450f, 700f) * (1f - progress(t, 800f, 1050f))
@@ -190,22 +192,81 @@ class MainActivity : AppBaseActivity() {
     private fun registerBackHandler() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                handleMainBackPressed()
+                if (!finishTabBackPreview()) handleMainBackPressed()
             }
 
             // 설정 하위 화면에서는 제스처를 따라 메뉴가 옆에서 밀려 들어오게 한다 (Android 14+ 예측 뒤로가기)
             override fun handleOnBackStarted(backEvent: BackEventCompat) {
-                if (currentSection == MainSection.SETTINGS) settingsSection.onBackStarted()
+                if (currentSection == MainSection.SETTINGS) settingsSection.onBackStarted() else startTabBackPreview()
             }
 
             override fun handleOnBackProgressed(backEvent: BackEventCompat) {
                 if (currentSection == MainSection.SETTINGS) settingsSection.onBackProgressed(backEvent.progress)
+                else progressTabBackPreview(backEvent.progress)
             }
 
             override fun handleOnBackCancelled() {
-                if (currentSection == MainSection.SETTINGS) settingsSection.onBackCancelled()
+                if (currentSection == MainSection.SETTINGS) settingsSection.onBackCancelled() else cancelTabBackPreview()
             }
         })
+    }
+
+    /** 브리딩·추억공간·달력 상세의 예측 뒤로가기 동안 뒤에 깔아 두는 목록 화면. 설정 하위 화면과 같은 움직임이다. */
+    private var tabBackPreview: View? = null
+
+    private fun startTabBackPreview() {
+        if (tabBackPreview != null) return
+        val page = currentTopContent ?: return
+        val host = binding.blurTarget ?: return
+        if (page.width == 0) return
+        val preview = when (currentSection) {
+            MainSection.BREEDING -> breedingSection.createBackPreview()
+            MainSection.MEMORIAL -> memorialSection.createBackPreview()
+            MainSection.CALENDAR -> calendarSection.createBackPreview()
+            else -> null
+        } ?: return
+        // 목록이 상세와 같은 자리에 오도록 host 기준 좌표로 옮긴다(좌표 변환이 빼는 상세 자신의 스크롤은 미리 더한다)
+        val bounds = android.graphics.Rect(page.scrollX, page.scrollY, page.scrollX + page.width, page.scrollY + page.height)
+        host.offsetDescendantRectToMyCoords(page, bounds)
+        host.addView(preview, 0, android.widget.FrameLayout.LayoutParams(page.width, page.height).apply {
+            leftMargin = bounds.left
+            topMargin = bounds.top
+        })
+        // 배경이 투명한 상세 화면 사이로 뒤 목록이 비치지 않게 한다
+        if (page.background == null) page.setBackgroundColor(appColor(R.color.surface_alt))
+        tabBackPreview = preview
+        progressTabBackPreview(0f)
+    }
+
+    private fun progressTabBackPreview(progress: Float) {
+        val preview = tabBackPreview ?: return
+        val page = currentTopContent ?: return
+        page.translationX = page.width * progress
+        preview.translationX = -page.width * TAB_BACK_PARALLAX * (1f - progress)
+    }
+
+    private fun cancelTabBackPreview() {
+        val preview = tabBackPreview ?: return
+        tabBackPreview = null
+        val width = (currentTopContent?.width ?: preview.width).toFloat()
+        currentTopContent?.animate()?.translationX(0f)?.setDuration(TAB_BACK_FINISH_MS)?.start()
+        preview.animate().translationX(-width * TAB_BACK_PARALLAX).setDuration(TAB_BACK_FINISH_MS).withEndAction {
+            (preview.parent as? ViewGroup)?.removeView(preview)
+        }.start()
+    }
+
+    /** 제스처를 끝까지 한 경우: 남은 이동을 마저 보여준 뒤 평소 뒤로가기로 목록을 다시 만든다(같은 프레임에 미리보기를 치워 깜빡임이 없다). */
+    private fun finishTabBackPreview(): Boolean {
+        val preview = tabBackPreview ?: return false
+        val page = currentTopContent ?: return false
+        tabBackPreview = null
+        preview.animate().translationX(0f).setDuration(TAB_BACK_FINISH_MS).start()
+        page.animate().translationX(page.width.toFloat()).setDuration(TAB_BACK_FINISH_MS).withEndAction {
+            (preview.parent as? ViewGroup)?.removeView(preview)
+            page.translationX = 0f
+            if (currentTopContent === page) handleMainBackPressed()
+        }.start()
+        return true
     }
 
     private fun restoreMainState(savedInstanceState: Bundle?) {
@@ -227,9 +288,33 @@ class MainActivity : AppBaseActivity() {
         viewModel = ViewModelProvider(this, ReptileViewModelFactory(ReptileRepository(database.reptileDao())))[ReptileViewModel::class.java]
     }
 
+    private val navScrubber by lazy {
+        NavBarScrubber(
+            nav = binding.bottomNavigation,
+            vertical = binding.bottomNavigation is com.google.android.material.navigationrail.NavigationRailView,
+            currentId = { menuIdForSection(currentSection) },
+            onCommit = { id -> binding.bottomNavigation.selectedItemId = id },
+            onDrag = { pos -> navIndicator?.dragTo(pos) },
+        )
+    }
+
+    /** 하단바 선택 배경(미끄러지는 알약). 밀어서 고르는 동안 손가락을 따라 움직인다. */
+    private var navIndicator: com.hsm.beardylog.ui.NavSelectionIndicator? = null
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (::binding.isInitialized && navScrubber.onTouch(event) { cancel -> super.dispatchTouchEvent(cancel) }) return true
+        return super.dispatchTouchEvent(event)
+    }
+
     private fun setupBottomNavigation(savedInstanceState: Bundle?) {
         // 기본 아이콘 주변 인디케이터를 끄고, itemBackground(항목 전체 알약)를 선택 표시로 사용
         binding.bottomNavigation.isItemActiveIndicatorEnabled = false
+        // 선택 배경을 항목마다 칠하지 않고 알약 하나로 그려 선택이 바뀔 때 미끄러지게 한다(bg_bottom_nav_item과 같은 색·반경)
+        navIndicator = com.hsm.beardylog.ui.NavSelectionIndicator(
+            binding.bottomNavigation,
+            ContextCompat.getColor(this, R.color.bottom_nav_item_bg),
+            dp(40).toFloat(),
+        ).also { it.attach() }
         // 시스템 바 인셋은 bottomNavWrapper가 처리하므로, 바 자체가 인셋만큼 안쪽 여백을 늘리지 않게 막음
         // (3버튼 내비게이션에서 알약 아래에 빈 공간이 생기던 문제)
         ViewCompat.setOnApplyWindowInsetsListener(binding.bottomNavigation) { _, insets -> insets }
@@ -430,7 +515,10 @@ class MainActivity : AppBaseActivity() {
         internal const val EXTRA_OPEN_SECTION = "open_section"
         /** 실제 블러 반경은 BlurView 기본 축소 배율(4)이 곱해진 값이다. */
         private const val BOTTOM_NAV_BLUR_RADIUS = 20f
+        private const val TAB_BACK_FINISH_MS = 160L
+        private const val TAB_BACK_PARALLAX = 0.25f
         private const val STARTUP_INTRO_DURATION_MS = 1800f
+        private const val STARTUP_INTRO_PLAY_MS = 1100L
         private const val WIDE_TWO_PANE_MAX_WIDTH_DP = 1040
         private const val WIDE_SINGLE_PANE_MAX_WIDTH_DP = 720
     }

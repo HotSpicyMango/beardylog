@@ -49,6 +49,14 @@ internal class MemorialSection(private val activity: MainActivity) {
 
     fun hasOpenDetail(): Boolean = memorialDetailId != null
 
+    /** 예측 뒤로가기 동안 상세 뒤에 깔 목록 화면. 열린 상세 상태는 그대로 둔다. */
+    fun createBackPreview(): View? {
+        if (activity.isWide) return null
+        val saved = memorialDetailId ?: return null
+        memorialDetailId = null
+        return try { createContentView() } finally { memorialDetailId = saved }
+    }
+
     fun refresh() {
         if (activity.currentSection != MainActivity.MainSection.MEMORIAL) return
         activity.replaceTopContentKeepingScroll(createContentView())

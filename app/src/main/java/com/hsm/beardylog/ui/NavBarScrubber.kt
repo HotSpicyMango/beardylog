@@ -1,0 +1,99 @@
+package com.hsm.beardylog.ui
+
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import com.google.android.material.navigation.NavigationBarView
+import kotlin.math.abs
+
+/**
+ * 하단바(폰)·레일(넓은 화면)을 누른 채 밀면 선택 배경(알약)만 손가락을 따라 움직이고, 손을 뗀 위치의 탭으로 한 번만 바뀐다.
+ * 미는 동안에는 선택 표시·진동·화면 전환 없이 배경만 옮겨, 항목마다 두두둑 바뀌지 않게 한다.
+ * 항목 뷰가 터치를 먼저 가져가므로 Activity.dispatchTouchEvent에서 먼저 받아 처리한다.
+ */
+class NavBarScrubber(
+    private val nav: NavigationBarView,
+    private val vertical: Boolean,
+    private val currentId: () -> Int,
+    private val onCommit: (Int) -> Unit,
+    /** 바 안 좌표(가로 바는 x, 레일은 y)로 알약을 옮긴다. null이면 끌기 끝. */
+    private val onDrag: (Float?) -> Unit,
+) {
+    private val slop = ViewConfiguration.get(nav.context).scaledTouchSlop
+    private val location = IntArray(2)
+    private var tracking = false
+    private var scrubbing = false
+    private var downX = 0f
+    private var downY = 0f
+    private var hoverId = View.NO_ID
+
+    /** true면 이 이벤트는 밀어서 고르기가 소비했다. 시작하는 순간 cancelOthers로 항목의 눌림 상태를 취소한다. */
+    fun onTouch(event: MotionEvent, cancelOthers: (MotionEvent) -> Unit): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                tracking = nav.isShown && isInside(nav, event.rawX, event.rawY)
+                scrubbing = false
+                downX = event.rawX
+                downY = event.rawY
+                return false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!tracking) return false
+                if (!scrubbing) {
+                    val along = abs(if (vertical) event.rawY - downY else event.rawX - downX)
+                    val across = abs(if (vertical) event.rawX - downX else event.rawY - downY)
+                    // 바를 따라 움직일 때만 시작한다. 바를 벗어나는 방향(위로 쓸기 등)은 원래 동작에 맡긴다
+                    if (along < slop || along <= across) return false
+                    scrubbing = true
+                    hoverId = currentId()
+                    MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }.also {
+                        cancelOthers(it)
+                        it.recycle()
+                    }
+                }
+                itemAt(event.rawX, event.rawY).takeIf { it != View.NO_ID }?.let { hoverId = it }
+                nav.getLocationOnScreen(location)
+                onDrag(if (vertical) event.rawY - location[1] else event.rawX - location[0])
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                tracking = false
+                if (!scrubbing) return false
+                scrubbing = false
+                val commit = event.actionMasked == MotionEvent.ACTION_UP && hoverId != currentId()
+                // 알약은 놓은 자리에서 최종 탭(또는 원래 탭) 자리로 미끄러져 들어간다
+                onDrag(null)
+                if (commit) onCommit(hoverId) // 진동은 탭 선택 리스너가 한 번 울린다
+                return true
+            }
+            else -> return scrubbing
+        }
+    }
+
+    /** 손가락 위치에 있는 항목. 바 끝을 넘어가면 가장 가까운 항목을 고른다. */
+    private fun itemAt(rawX: Float, rawY: Float): Int {
+        val pos = if (vertical) rawY else rawX
+        var nearest = View.NO_ID
+        var nearestDistance = Float.MAX_VALUE
+        for (i in 0 until nav.menu.size()) {
+            val id = nav.menu.getItem(i).itemId
+            val item = nav.findViewById<View>(id) ?: continue
+            item.getLocationOnScreen(location)
+            val start = (if (vertical) location[1] else location[0]).toFloat()
+            val end = start + if (vertical) item.height else item.width
+            if (pos in start..end) return id
+            val distance = abs(pos - (start + end) / 2)
+            if (distance < nearestDistance) {
+                nearestDistance = distance
+                nearest = id
+            }
+        }
+        return nearest
+    }
+
+    private fun isInside(view: View, rawX: Float, rawY: Float): Boolean {
+        view.getLocationOnScreen(location)
+        return rawX >= location[0] && rawX <= location[0] + view.width &&
+            rawY >= location[1] && rawY <= location[1] + view.height
+    }
+}

@@ -5,6 +5,12 @@
         <item name="android:fontFamily">@font/pretendard</item>
         <item name="toolbarStyle">@style/Widget.Beardylog.Toolbar</item>
         <item name="materialCardViewStyle">@style/Widget.Beardylog.CardView</item>
+        <!-- 모서리 두 단계: 작은 요소 12dp(입력칸·칩·메뉴 등), 큰 면 26dp(다이얼로그·바텀시트). 버튼·알약은 Full 그대로 -->
+        <item name="shapeAppearanceCornerExtraSmall">@style/ShapeAppearance.Beardylog.Item</item>
+        <item name="shapeAppearanceCornerSmall">@style/ShapeAppearance.Beardylog.Item</item>
+        <item name="shapeAppearanceCornerMedium">@style/ShapeAppearance.Beardylog.Item</item>
+        <item name="shapeAppearanceCornerExtraLarge">@style/ShapeAppearance.Beardylog.Card</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.Beardylog.BottomSheetDialog</item>
         <item name="textInputStyle">@style/Widget.Beardylog.TextInputLayout</item>
         <item name="android:textViewStyle">@style/Widget.Beardylog.TextView</item>
         <item name="beardyAccent">@color/palette_ocean_accent</item>
@@ -36,6 +42,8 @@
 
     <style name="Theme.Beardylog" parent="Base.Theme.Beardylog">
         <item name="beardyOnButtonPrimary">@color/palette_ocean_on_button</item>
+        <item name="beardyTextPrimary">@color/palette_ocean_text_primary</item>
+        <item name="beardyTextSecondary">@color/palette_ocean_text_secondary</item>
     </style>
 
     <style name="Theme.Beardylog.Forest" parent="Base.Theme.Beardylog">
@@ -44,6 +52,9 @@
         <item name="beardyBackground">@color/palette_forest_background</item>
         <item name="beardySurface">@color/palette_forest_surface</item>
         <item name="beardyButtonPrimary">@color/palette_forest_button</item>
+        <item name="beardyOnButtonPrimary">@color/palette_forest_on_button</item>
+        <item name="beardyTextPrimary">@color/palette_forest_text_primary</item>
+        <item name="beardyTextSecondary">@color/palette_forest_text_secondary</item>
     </style>
 
     <style name="Theme.Beardylog.Lavender" parent="Base.Theme.Beardylog">
@@ -52,6 +63,9 @@
         <item name="beardyBackground">@color/palette_lavender_background</item>
         <item name="beardySurface">@color/palette_lavender_surface</item>
         <item name="beardyButtonPrimary">@color/palette_lavender_button</item>
+        <item name="beardyOnButtonPrimary">@color/palette_lavender_on_button</item>
+        <item name="beardyTextPrimary">@color/palette_lavender_text_primary</item>
+        <item name="beardyTextSecondary">@color/palette_lavender_text_secondary</item>
     </style>
 
     <style name="Theme.Beardylog.Rose" parent="Base.Theme.Beardylog">
@@ -60,6 +74,10 @@
         <item name="beardyBackground">@color/palette_rose_background</item>
         <item name="beardySurface">@color/palette_rose_surface</item>
         <item name="beardyButtonPrimary">@color/palette_rose_button</item>
+        <item name="beardyOnButtonPrimary">@color/palette_rose_on_button</item>
+        <!-- 남색 글자 대신 자두빛 글자로 분홍 배경과 어울리게 한다 -->
+        <item name="beardyTextPrimary">@color/palette_rose_text_primary</item>
+        <item name="beardyTextSecondary">@color/palette_rose_text_secondary</item>
     </style>
 
     <style name="Theme.Beardylog.Coral" parent="Base.Theme.Beardylog">
@@ -68,6 +86,9 @@
         <item name="beardyBackground">@color/palette_coral_background</item>
         <item name="beardySurface">@color/palette_coral_surface</item>
         <item name="beardyButtonPrimary">@color/palette_coral_button</item>
+        <item name="beardyOnButtonPrimary">@color/palette_coral_on_button</item>
+        <item name="beardyTextPrimary">@color/palette_coral_text_primary</item>
+        <item name="beardyTextSecondary">@color/palette_coral_text_secondary</item>
     </style>
 
     <!-- 그레이 테마: 라이트는 그레이, 다크는 OLED용 완전한 검정 -->
@@ -80,6 +101,17 @@
         <item name="beardyOnButtonPrimary">@color/palette_slate_on_button</item>
         <item name="beardyTextPrimary">@color/palette_slate_text_primary</item>
         <item name="beardyTextSecondary">@color/palette_slate_text_secondary</item>
+    </style>
+
+    <!-- 뒤로가기 제스처로 화면을 옆으로 밀 때 뒤의 메인 화면이 보이도록 창을 투명하게 한다(별도 하위 화면 전부).
+         시스템이 가림 여부를 매니페스트 테마로 판단하므로 매니페스트에도, 런타임 테마 위에도 같이 쓴다. -->
+    <style name="ThemeOverlay.Beardylog.SwipeBack" parent="">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
+    <style name="Theme.Beardylog.SwipeBack" parent="Theme.Beardylog">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
     </style>
 
     <!-- 앱 시작 화면(MainActivity 전용). Android 8~11에서도 12+와 같은 화면을 보여 준다.
@@ -95,6 +127,25 @@
     <style name="Widget.Beardylog.CardView" parent="Widget.Material3.CardView.Outlined">
         <item name="strokeWidth">0dp</item>
         <item name="cardCornerRadius">@dimen/card_corner_radius</item>
+    </style>
+
+    <style name="ShapeAppearance.Beardylog.Item" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/item_corner_radius</item>
+    </style>
+
+    <style name="ShapeAppearance.Beardylog.Card" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/card_corner_radius</item>
+    </style>
+
+    <!-- 시트 배경을 시트 자체에 칠해야 둥근 윗모서리가 보인다(내용 루트에 배경을 깔면 네모로 덮인다) -->
+    <style name="ThemeOverlay.Beardylog.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.Beardylog.BottomSheet</item>
+    </style>
+
+    <style name="Widget.Beardylog.BottomSheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="backgroundTint">?attr/beardySurface</item>
     </style>
 
     <style name="TextAppearance.Beardylog.WeightNumber" parent="TextAppearance.Material3.BodyLarge">

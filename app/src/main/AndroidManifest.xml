@@ -34,12 +34,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name=".ReptileEditActivity" />
-        <activity android:name=".ReptileDetailActivity" />
-        <activity android:name=".CareScheduleActivity" />
-        <activity android:name=".WeightHistoryActivity" />
-        <activity android:name=".CropActivity" />
-        <activity android:name=".MemorialAlbumActivity" />
+        <activity android:name=".ReptileEditActivity" android:theme="@style/Theme.Beardylog.SwipeBack" />
+        <activity android:name=".ReptileDetailActivity" android:theme="@style/Theme.Beardylog.SwipeBack" />
+        <activity android:name=".CareScheduleActivity" android:theme="@style/Theme.Beardylog.SwipeBack" />
+        <activity android:name=".WeightHistoryActivity" android:theme="@style/Theme.Beardylog.SwipeBack" />
+        <activity android:name=".CropActivity" android:theme="@style/Theme.Beardylog.SwipeBack" />
+        <activity android:name=".MemorialAlbumActivity" android:theme="@style/Theme.Beardylog.SwipeBack" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

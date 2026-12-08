@@ -9,7 +9,6 @@ import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ArrayAdapter
 import android.widget.TextView
-import androidx.activity.OnBackPressedCallback
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -25,6 +24,9 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 class CareScheduleActivity : AppBaseActivity() {
+    override val swipeBackEnabled get() = true
+    override fun canSwipeBack() = !hasUnsavedChanges()
+    override fun onSwipeBackRefused() = requestClose()
     private lateinit var binding: ActivityCareScheduleBinding
     private lateinit var database: AppDatabase
     private var selectedDate = LocalDate.now()
@@ -59,13 +61,8 @@ class CareScheduleActivity : AppBaseActivity() {
         binding.toolbar.navigationIcon?.let { DrawableCompat.setTint(it, appColor(R.color.text_primary)) }
         binding.toolbar.setNavigationOnClickListener { view ->
             view.clickHaptic()
-            requestClose()
+            closeLikeBackGesture()
         }
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                requestClose()
-            }
-        })
         savedInstanceState?.let { saved ->
             selectedDate = LocalDate.ofEpochDay(saved.getLong(KEY_SELECTED_DATE, selectedDate.toEpochDay()))
             editingScheduleId = saved.getLong(KEY_EDITING_ID, -1L).takeIf { it > 0L }
@@ -182,6 +179,8 @@ class CareScheduleActivity : AppBaseActivity() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(14), dp(12), dp(14), dp(12))
                 setBackgroundResource(R.drawable.bg_photo_placeholder)
+                // 넓힌 체크 행의 눌림 배경이 둥근 모서리 밖으로 나가지 않게 한다
+                clipToOutline = true
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
             }
             row.addView(TextView(this).apply {
@@ -211,9 +210,20 @@ class CareScheduleActivity : AppBaseActivity() {
                         effectiveDate?.let { setStatus(schedule, it, if (isChecked) "완료" else "미실시") }
                     }
                     layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                    // 누르기는 감싼 행이 받아 눌림 배경이 칸 좌우 끝까지 차게 한다
+                    isClickable = false
+                    isFocusable = false
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }
                 val actions = LinearLayout(this).apply {
                     gravity = android.view.Gravity.CENTER_VERTICAL
+                    if (effectiveDate != null) {
+                        isClickable = true
+                        isFocusable = true
+                        contentDescription = check.text
+                        accessibilityDelegate = checkableAccessibility(check)
+                        setOnClickListener { check.performClick() }
+                    }
                 }
                 actions.addView(check)
                 actions.addView(MaterialButton(this@CareScheduleActivity, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
@@ -234,6 +244,7 @@ class CareScheduleActivity : AppBaseActivity() {
                 })
                 row.addView(actions)
             }
+            row.bleedPressableRows(dp(14), dp(12))
             binding.scheduleList.addView(row)
         }
     }

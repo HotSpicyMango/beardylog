@@ -3,14 +3,14 @@
     <color name="black">#FFFFFFFF</color>
 
     <!-- Static fallbacks for non-themed contexts and previews. -->
-    <color name="forest">#FFD9C19A</color>
-    <color name="button_primary">#FFD9C19A</color>
-    <color name="button_on_primary">#FFFFFFFF</color>
-    <color name="forest_light">#FF33465C</color>
-    <color name="surface_alt">#FF16212E</color>
-    <color name="surface_card">#FF1F2C3B</color>
-    <color name="text_primary">#FFE6F2F7</color>
-    <color name="text_secondary">#FFAABBC4</color>
+    <color name="forest">#FFE2C79C</color>
+    <color name="button_primary">#FFE2C79C</color>
+    <color name="button_on_primary">#FF1A2533</color>
+    <color name="forest_light">#FF2E4257</color>
+    <color name="surface_alt">#FF141E2A</color>
+    <color name="surface_card">#FF1D2A38</color>
+    <color name="text_primary">#FFEAF0F4</color>
+    <color name="text_secondary">#FFA9B7C2</color>
     <color name="danger">#FFFF6B6B</color>
     <color name="saturday">#FF6EA8FF</color>
 
@@ -19,43 +19,57 @@
     <color name="palette_on_button">#FFFFFFFF</color>
     <color name="palette_danger">#FFFF6B6B</color>
 
-    <color name="palette_ocean_accent">#FFD9C19A</color>
-    <color name="palette_ocean_container">#FF33465C</color>
-    <color name="palette_ocean_background">#FF16212E</color>
-    <color name="palette_ocean_surface">#FF1F2C3B</color>
-    <color name="palette_ocean_button">#FFD9C19A</color>
-    <color name="palette_ocean_on_button">#FF16212E</color>
+    <color name="palette_ocean_accent">#FFE2C79C</color>
+    <color name="palette_ocean_container">#FF2E4257</color>
+    <color name="palette_ocean_background">#FF141E2A</color>
+    <color name="palette_ocean_surface">#FF1D2A38</color>
+    <color name="palette_ocean_button">#FFE2C79C</color>
+    <color name="palette_ocean_on_button">#FF1A2533</color>
+    <color name="palette_ocean_text_primary">#FFEAF0F4</color>
+    <color name="palette_ocean_text_secondary">#FFA9B7C2</color>
 
-    <color name="palette_forest_accent">#FF8DD3A5</color>
-    <color name="palette_forest_container">#FF234B31</color>
-    <color name="palette_forest_background">#FF101811</color>
-    <color name="palette_forest_surface">#FF18231B</color>
-    <color name="palette_forest_button">#FF356A48</color>
+    <color name="palette_forest_accent">#FF97D6AB</color>
+    <color name="palette_forest_container">#FF21452F</color>
+    <color name="palette_forest_background">#FF101712</color>
+    <color name="palette_forest_surface">#FF18221B</color>
+    <color name="palette_forest_button">#FF8FD1A4</color>
+    <color name="palette_forest_on_button">#FF0D2616</color>
+    <color name="palette_forest_text_primary">#FFE7F2EA</color>
+    <color name="palette_forest_text_secondary">#FFADC3B4</color>
 
-    <color name="palette_lavender_accent">#FFCBB0EC</color>
-    <color name="palette_lavender_container">#FF493665</color>
-    <color name="palette_lavender_background">#FF17131D</color>
-    <color name="palette_lavender_surface">#FF211A29</color>
-    <color name="palette_lavender_button">#FF6C4D91</color>
+    <color name="palette_lavender_accent">#FFD1B8F1</color>
+    <color name="palette_lavender_container">#FF45335F</color>
+    <color name="palette_lavender_background">#FF15121B</color>
+    <color name="palette_lavender_surface">#FF201A29</color>
+    <color name="palette_lavender_button">#FFC9AAF0</color>
+    <color name="palette_lavender_on_button">#FF2A1747</color>
+    <color name="palette_lavender_text_primary">#FFF1EAF8</color>
+    <color name="palette_lavender_text_secondary">#FFC1B4D1</color>
 
-    <color name="palette_rose_accent">#FFF2AEC4</color>
-    <color name="palette_rose_container">#FF663044</color>
-    <color name="palette_rose_background">#FF1D1317</color>
-    <color name="palette_rose_surface">#FF291A20</color>
-    <color name="palette_rose_button">#FF94445F</color>
+    <color name="palette_rose_accent">#FFFFB1CC</color>
+    <color name="palette_rose_container">#FF5C2B40</color>
+    <color name="palette_rose_background">#FF1F1519</color>
+    <color name="palette_rose_surface">#FF2C1E24</color>
+    <color name="palette_rose_button">#FFF48FB1</color>
+    <color name="palette_rose_on_button">#FF3B1424</color>
+    <color name="palette_rose_text_primary">#FFF8E9EF</color>
+    <color name="palette_rose_text_secondary">#FFCDB1BD</color>
 
-    <color name="palette_coral_accent">#FFF3AD91</color>
-    <color name="palette_coral_container">#FF663725</color>
-    <color name="palette_coral_background">#FF1D1511</color>
+    <color name="palette_coral_accent">#FFF6B39A</color>
+    <color name="palette_coral_container">#FF5D3324</color>
+    <color name="palette_coral_background">#FF1C1411</color>
     <color name="palette_coral_surface">#FF291D18</color>
-    <color name="palette_coral_button">#FF9A472B</color>
+    <color name="palette_coral_button">#FFF3A688</color>
+    <color name="palette_coral_on_button">#FF3A190C</color>
+    <color name="palette_coral_text_primary">#FFF8ECE6</color>
+    <color name="palette_coral_text_secondary">#FFD0B8AD</color>
 
     <!-- 그레이(다크, OLED): 라이트의 반전. 완전한 검정 배경에 흰 메인색, 흰 버튼 위 글자는 검정 -->
-    <color name="palette_slate_accent">#FFFFFFFF</color>
+    <color name="palette_slate_accent">#FFF0F0F0</color>
     <color name="palette_slate_container">#FF2A2A2A</color>
     <color name="palette_slate_background">#FF000000</color>
-    <color name="palette_slate_surface">#FF111111</color>
-    <color name="palette_slate_button">#FFFFFFFF</color>
+    <color name="palette_slate_surface">#FF121212</color>
+    <color name="palette_slate_button">#FFEDEDED</color>
     <color name="palette_slate_on_button">#FF000000</color>
     <color name="palette_slate_text_primary">#FFEDEDED</color>
     <color name="palette_slate_text_secondary">#FF9E9E9E</color>
@@ -63,4 +77,6 @@
     <!-- 사진 없는 개체의 기본 이미지(무채색, 테마 무관) -->
     <color name="placeholder_eye">#FFE6E6E6</color>
     <color name="placeholder_pupil">#FF1E1E1E</color>
+    <color name="toast_background">#F0E3E3E3</color>
+    <color name="toast_text">#FF1A1A1A</color>
 </resources>

@@ -3,6 +3,10 @@ package com.hsm.beardylog.ui
 import android.content.Context
 import android.util.AttributeSet
 import android.view.View
+import android.view.ViewGroup
+import android.widget.ScrollView
+import androidx.core.widget.NestedScrollView
+import com.hsm.beardylog.R
 import android.view.ViewTreeObserver
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import com.google.android.material.behavior.HideBottomViewOnScrollBehavior
@@ -59,7 +63,7 @@ class BottomBarScrollBehavior(context: Context, attrs: AttributeSet?) :
         type: Int,
         consumed: IntArray
     ) {
-        if (dyConsumed == 0) return
+        if (dyConsumed == 0 || !contentOverflows(target)) return
         // 방향이 바뀌면 누적값을 새로 센다
         if ((dyConsumed > 0) != (accumulatedDy > 0)) accumulatedDy = 0
         accumulatedDy += dyConsumed
@@ -68,6 +72,20 @@ class BottomBarScrollBehavior(context: Context, attrs: AttributeSet?) :
             accumulatedDy > threshold -> slideDown(child)
             accumulatedDy < -threshold -> slideUp(child)
         }
+    }
+
+    /** 하단바 여백이나 접히는 제목용 최소 높이 같은 인위적인 여유를 빼고, 실제 내용이 화면보다 길 때만 숨김을 켠다. */
+    private fun contentOverflows(target: View): Boolean {
+        val content = (target as? ViewGroup)?.takeIf { it is ScrollView || it is NestedScrollView }?.getChildAt(0) as? ViewGroup
+            ?: return target.canScrollVertically(1) || target.canScrollVertically(-1)
+        var bottom = 0
+        for (i in 0 until content.childCount) {
+            val c = content.getChildAt(i)
+            if (c.visibility == View.GONE) continue
+            bottom = maxOf(bottom, c.bottom + ((c.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0))
+        }
+        val basePadding = content.getTag(R.id.bottom_bar_clearance_base) as? Int ?: content.paddingBottom
+        return bottom + basePadding > target.height - target.paddingTop - target.paddingBottom
     }
 
     private companion object {

@@ -14,6 +14,7 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.Rect
@@ -177,16 +178,32 @@ internal class SettingsSection(private val activity: MainActivity) {
         openPage = savedInstanceState?.getString(KEY_SETTINGS_PAGE)
             ?.let { name -> runCatching { SettingsPage.valueOf(name) }.getOrNull() }
         menuScrollY = savedInstanceState?.getInt(KEY_SETTINGS_MENU_SCROLL_Y, 0) ?: 0
+        restoredFromState = savedInstanceState != null
     }
 
+    /** 테마 변경 등으로 다시 만든 화면. 저장된 위치가 0(펼친 제목)이어도 처음 열 때처럼 접지 않는다. */
+    private var restoredFromState = false
+
     fun leave() {
+        restoredFromState = false
         openPage = null
         activity.settingsScrollY = 0
         menuScrollY = 0
     }
 
-    /** 넓은 화면 왼쪽 메뉴 칸의 스크롤 위치 */
+    /** 메뉴의 스크롤 위치. 넓은 화면은 왼쪽 메뉴 칸, 폰은 하위 화면을 열기 직전 메인 메뉴 위치(돌아올 때 그대로 보여 준다). */
     private var menuScrollY = 0
+
+    /** 저장해 둔 메인 메뉴 위치가 맨 위(펼친 제목)일 때, 새로 열 때처럼 접지 않게 한다. */
+    private var keepMenuExpanded = false
+
+    /** 하위 화면에서 돌아갈 메인 메뉴를 떠나기 전 스크롤 위치 그대로 만든다. */
+    private fun createMenuAtSavedScroll(): View {
+        openPage = null
+        activity.settingsScrollY = menuScrollY
+        keepMenuExpanded = menuScrollY == 0
+        return createContentView().also { keepMenuExpanded = false }
+    }
 
     /** 넓은 화면은 메뉴와 하위 화면이 함께 보이므로 뒤로가기로 닫을 하위 화면이 없다. */
     fun closeDetail(): Boolean {
@@ -194,9 +211,7 @@ internal class SettingsSection(private val activity: MainActivity) {
         val menu = backPreview
         val page = activity.currentTopContent
         if (menu == null || page == null) {
-            openPage = null
-            activity.settingsScrollY = 0
-            activity.replaceTopContent(createContentView())
+            activity.replaceTopContent(createMenuAtSavedScroll())
             return true
         }
         // 예측 뒤로가기 제스처를 끝까지 한 경우: 남은 이동을 마저 보여준 뒤, 뒤에 깔아 둔 메뉴를 그대로 본 화면으로 쓴다
@@ -208,7 +223,7 @@ internal class SettingsSection(private val activity: MainActivity) {
             // 애니메이션 사이에 다른 탭으로 옮겼거나 이미 닫혔으면 손대지 않는다
             if (activity.currentTopContent !== page || openPage == null) return@withEndAction
             openPage = null
-            activity.settingsScrollY = 0
+            activity.settingsScrollY = (menu as? ScrollView)?.scrollY ?: 0
             activity.replaceTopContent(menu)
         }.start()
         return true
@@ -224,13 +239,12 @@ internal class SettingsSection(private val activity: MainActivity) {
         if (page.width == 0) return
         val savedPage = openPage
         val pageScrollY = activity.settingsScrollY
-        openPage = null
-        activity.settingsScrollY = 0
-        val menu = createContentView()
+        val menu = createMenuAtSavedScroll()
         openPage = savedPage
         activity.settingsScrollY = pageScrollY
         // 메뉴가 하위 화면과 정확히 같은 자리에 오도록, 하위 화면의 위치를 host 기준 좌표로 옮겨 쓴다
-        val bounds = Rect(0, 0, page.width, page.height)
+        // 좌표 변환이 하위 화면 자신의 스크롤 양을 빼므로 미리 더해 둔다(접힌 채 열린 화면에서 메인이 위로 밀리던 원인)
+        val bounds = Rect(page.scrollX, page.scrollY, page.scrollX + page.width, page.scrollY + page.height)
         host.offsetDescendantRectToMyCoords(page, bounds)
         host.addView(menu, 0, FrameLayout.LayoutParams(page.width, page.height).apply {
             leftMargin = bounds.left
@@ -260,6 +274,7 @@ internal class SettingsSection(private val activity: MainActivity) {
     }
 
     private fun openSettingsPage(page: SettingsPage) {
+        if (!activity.isWide) menuScrollY = activity.settingsScrollY
         openPage = page
         activity.settingsScrollY = 0
         activity.replaceTopContent(createContentView())
@@ -270,15 +285,21 @@ internal class SettingsSection(private val activity: MainActivity) {
         val scrollView = settingsScrollView(activity.settingsScrollY) { activity.settingsScrollY = it }
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(24))
+            // One UI처럼 카드가 화면 끝에 가깝게(좌우 10dp) 붙고, 위쪽은 큰 제목 영역이 채운다
+            setPadding(dp(10), 0, dp(10), dp(24))
         }
         scrollView.addView(content, ViewGroup.LayoutParams(match, wrap))
         val page = openPage
         if (page == null) {
+            val bar = CollapsingBar("설정", showBack = false)
             content.addView(settingsHeader())
+            content.addView(bar.view)
             content.addView(settingsMenuCard(selected = null))
+            bindCollapsingHeader(scrollView, header = content.getChildAt(0), bar = bar)
         } else {
-            content.addPageContent(page, showBack = true)
+            val bar = CollapsingBar(page.title)
+            content.addPageContent(page, showBack = true, bar = bar)
+            bindCollapsingHeader(scrollView, header = content.getChildAt(0), bar = bar)
         }
         return scrollView
     }
@@ -318,18 +339,30 @@ internal class SettingsSection(private val activity: MainActivity) {
             }, ViewGroup.LayoutParams(match, wrap))
         }
 
-    private fun settingsScrollView(scrollY: Int, onScroll: (Int) -> Unit): ScrollView = ScrollView(activity).apply {
+    /** 손을 뗀 순간을 알기 위한 ScrollView. setOnTouchListener는 restoreScrollY가 끝나며 지우므로 쓰지 않는다. */
+    private class SettingsScrollView(context: Context) : ScrollView(context) {
+        var onTouchEventSeen: ((android.view.MotionEvent) -> Unit)? = null
+        override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+            onTouchEventSeen?.invoke(ev)
+            return super.dispatchTouchEvent(ev)
+        }
+    }
+
+    private fun settingsScrollView(scrollY: Int, onScroll: (Int) -> Unit): SettingsScrollView = SettingsScrollView(activity).apply {
         isFillViewport = true
         setBackgroundColor(resColor(R.color.surface_alt))
         setOnScrollChangeListener { _, _, y, _, _ -> onScroll(y) }
         restoreScrollY(scrollY)
     }
 
-    private fun LinearLayout.addPageContent(page: SettingsPage, showBack: Boolean, showHeader: Boolean = true) {
-        if (showBack) {
-            addView(activity.backBar("설정") { closeDetail() })
-        }
-        if (showHeader) addView(settingsHeader(page.title, page.summary))
+    private fun LinearLayout.addPageContent(
+        page: SettingsPage,
+        showBack: Boolean,
+        showHeader: Boolean = true,
+        bar: CollapsingBar? = null,
+    ) {
+        if (showHeader) addView(settingsHeader(page.title, if (showBack) null else page.summary))
+        if (bar != null) addView(bar.view)
         when (page) {
             SettingsPage.GENERAL -> {
                 addView(settingsSectionTitle("앱 동작", first = true))
@@ -363,10 +396,7 @@ internal class SettingsSection(private val activity: MainActivity) {
         isClickable = true
         isFocusable = true
         if (selected) {
-            background = GradientDrawable().apply {
-                cornerRadius = dp(12).toFloat()
-                setColor(resColor(R.color.forest_light))
-            }
+            background = GradientDrawable().apply { setColor(resColor(R.color.forest_light)) }
         } else {
             val selectableBackground = TypedValue()
             if (activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, selectableBackground, true)) {
@@ -410,8 +440,173 @@ internal class SettingsSection(private val activity: MainActivity) {
 
     private fun settingsHeader(
         title: String = "설정",
-        subtitle: String = "테마, 알림, 백업"
-    ): View = activity.largeHeader(title, subtitle, expanded = !activity.isWide)
+        subtitle: String? = "테마, 알림, 백업"
+    ): View = if (activity.isWide) activity.largeHeader(title, subtitle.orEmpty(), expanded = false)
+    else oneUiHeader(title, subtitle)
+
+    /** One UI 펼친 제목: 화면 위쪽 약 1/4을 비우고 그 가운데에 큰 제목을 둔다. */
+    private fun oneUiHeader(title: String, subtitle: String?): View = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        minimumHeight = (resources.displayMetrics.heightPixels * 0.26f).toInt()
+        addView(TextView(context).apply {
+            text = title
+            textSize = 34f
+            gravity = Gravity.CENTER
+            typeface = resources.pretendardBold()
+            setTextColor(resColor(R.color.text_primary))
+        })
+        subtitle?.let {
+            addView(TextView(context).apply {
+                text = it
+                textSize = 14f
+                gravity = Gravity.CENTER
+                setTextColor(resColor(R.color.text_secondary))
+                setPadding(0, dp(8), 0, 0)
+            })
+        }
+    }
+
+    /**
+     * One UI 하위 화면 위쪽 '<' 줄. 위로 스크롤하면 내용과 함께 올라가다 맨 위에 붙고 옆에 작은 제목이 나타난다.
+     * 더 올리면 작은 제목은 사라지고, '<'에 동그란 배경이 깔리며 줄 뒤가 배경색으로 덮인다.
+     */
+    private inner class CollapsingBar(title: String, showBack: Boolean = true) {
+        val circle = View(activity).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(resColor(R.color.surface_card))
+            }
+            alpha = 0f
+        }
+        val smallTitle = TextView(activity).apply {
+            text = title
+            textSize = 19f
+            typeface = resources.pretendardBold()
+            setTextColor(resColor(R.color.text_primary))
+            isSingleLine = true
+            alpha = 0f
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        /** 붙은 줄 뒤를 덮는 배경: 위는 화면 배경색, 아래 끝은 투명으로 흐려진다. */
+        val scrim = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(resColor(R.color.surface_alt), resColor(R.color.surface_alt), Color.TRANSPARENT)
+        ).apply { alpha = 0 }
+        val view = LinearLayout(activity).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(6))
+            background = scrim
+            // 뒤에 오는 카드보다 위에 그려지고 먼저 눌리도록 한다(그림자는 없앤다)
+            translationZ = dp(1).toFloat()
+            outlineProvider = null
+            // 메인 화면은 돌아갈 곳이 없어 '<' 없이 작은 제목만 카드 글자 시작선에 둔다
+            if (showBack) addView(FrameLayout(context).apply {
+                addView(circle, FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER))
+                addView(ImageView(context).apply {
+                    setImageResource(R.drawable.ic_back)
+                    imageTintList = ColorStateList.valueOf(resColor(R.color.text_primary))
+                    scaleType = ImageView.ScaleType.CENTER
+                    contentDescription = "뒤로가기"
+                    val borderless = TypedValue()
+                    if (activity.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, borderless, true)) {
+                        setBackgroundResource(borderless.resourceId)
+                    }
+                    setOnClickListener { view ->
+                        view.clickHaptic()
+                        closeDetail()
+                    }
+                }, FrameLayout.LayoutParams(dp(48), dp(48)))
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            minimumHeight = dp(48)
+            addView(smallTitle, LinearLayout.LayoutParams(0, wrap, 1f).apply {
+                leftMargin = dp(if (showBack) 2 else CARD_SIDE_PADDING_DP)
+            })
+        }
+    }
+
+    /**
+     * One UI 펼친 제목 스크롤: 큰 제목은 내용보다 천천히 올라가며 흐려지고, '<' 줄은 맨 위에 닿으면 붙는다.
+     * 펼침과 접힘 사이에서 손을 떼면 가까운 쪽으로 붙는다. 메인·하위 화면 모두 접힌 상태로 열리고,
+     * 내용이 짧아도 제목 높이만큼 당겨 펼칠 수 있다.
+     */
+    private fun bindCollapsingHeader(scroll: SettingsScrollView, header: View, bar: CollapsingBar) {
+        val bigTitle = header
+        val content = header.parent as LinearLayout
+        val fadeDistance = dp(24).toFloat()
+        fun collapseDistance() = bar.view.top
+        fun update() {
+            val h = collapseDistance().takeIf { it > 0 } ?: return
+            val y = scroll.scrollY
+            bigTitle.alpha = 1f - (y / (h * 0.6f)).coerceIn(0f, 1f)
+            bigTitle.translationY = y * 0.5f
+            val extra = (y - h).coerceAtLeast(0)
+            bar.view.translationY = extra.toFloat()
+            val collapsed = ((y - h * 0.5f) / (h * 0.5f)).coerceIn(0f, 1f)
+            val under = (extra / fadeDistance).coerceIn(0f, 1f)
+            bar.smallTitle.alpha = collapsed * (1f - under)
+            bar.circle.alpha = under
+            bar.scrim.alpha = (under * 255).toInt()
+        }
+        scroll.setOnScrollChangeListener { _, _, y, _, _ ->
+            // 뒤로가기 제스처 중 뒤에 깔린 메인 화면이 하위 화면의 위치를 덮어쓰지 않게, 보이는 화면만 기억한다
+            if (activity.currentTopContent === scroll) activity.settingsScrollY = y
+            update()
+        }
+        fun ensureRoom(): Boolean {
+            // 내용이 짧아도 접힌 채로 있다가 당겨 펼칠 수 있게, 제목 높이만큼만 여유를 둔다
+            val h = collapseDistance()
+            if (h <= 0 || scroll.height <= 0) return false
+            val target = scroll.height + h
+            if (content.minimumHeight != target) content.minimumHeight = target
+            return content.height >= target
+        }
+        scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            ensureRoom()
+            update()
+        }
+        // One UI처럼 처음엔 접힌 상태(작은 제목, 좌상단 '<')로 연다. 펼친 화면이 한 번 보였다 접히지 않게 그리기 직전에 접는다.
+        // 저장된 위치로 다시 그리는 경우(테마 변경 등)는 restoreScrollY가 맡는다
+        val keepExpanded = keepMenuExpanded || restoredFromState
+        restoredFromState = false // 복원은 다시 만든 첫 화면에만 적용한다
+        if (activity.settingsScrollY == 0 && !keepExpanded) {
+            var tries = 0
+            scroll.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    if (!ensureRoom() && ++tries < 4) return false // 여유를 늘린 배치를 한 번 더 한 뒤 그린다
+                    scroll.viewTreeObserver.removeOnPreDrawListener(this)
+                    scroll.scrollTo(0, collapseDistance())
+                    update()
+                    return true
+                }
+            })
+        }
+        // 손을 뗀 뒤 스크롤(관성 포함)이 멈추면, 반쯤 접힌 상태를 가까운 쪽으로 붙인다
+        var lastY = -1
+        val settle = object : Runnable {
+            override fun run() {
+                val y = scroll.scrollY
+                if (y != lastY) {
+                    lastY = y
+                    scroll.postDelayed(this, SNAP_CHECK_MS)
+                    return
+                }
+                val maxY = (scroll.getChildAt(0).height - scroll.height).coerceAtLeast(0)
+                val h = collapseDistance().coerceAtMost(maxY)
+                if (y in 1 until h) scroll.smoothScrollTo(0, if (y < h / 2) 0 else h)
+            }
+        }
+        scroll.onTouchEventSeen = { event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> scroll.removeCallbacks(settle)
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    lastY = -1
+                    scroll.removeCallbacks(settle)
+                    scroll.postDelayed(settle, SNAP_CHECK_MS)
+                }
+            }
+        }
+    }
 
     /** One UI 소제목: 작고 흐린 글씨를 카드 안 글자 시작선에 맞춘다. first: 헤더 바로 아래 첫 묶음은 위 여백을 줄인다. */
     private fun settingsSectionTitle(title: String, first: Boolean = false): View = TextView(activity).apply {
@@ -419,7 +614,7 @@ internal class SettingsSection(private val activity: MainActivity) {
         textSize = 14f
         typeface = resources.pretendardBold()
         setTextColor(resColor(R.color.text_secondary))
-        setPadding(dp(20), dp(if (first) 4 else 22), dp(20), dp(8))
+        setPadding(dp(CARD_SIDE_PADDING_DP), dp(if (first) 4 else 22), dp(CARD_SIDE_PADDING_DP), dp(8))
     }
 
     private fun themeSettingsCard(): View = settingsCard(verticalPaddingDp = 12) {
@@ -466,6 +661,11 @@ internal class SettingsSection(private val activity: MainActivity) {
                 text = label
                 isCheckable = true
                 isChecked = mode == currentMode
+                // 묶음의 바깥 모서리는 각 버튼 모양을 따른다. 높이의 절반으로 둬서 양 끝이 반원인 알약 모양으로 만든다
+                // (카드 반경 26dp를 그대로 주면 높이 절반을 넘어 테두리가 깨진다)
+                shapeAppearanceModel = com.google.android.material.shape.ShapeAppearanceModel.builder()
+                    .setAllCornerSizes(com.google.android.material.shape.RelativeCornerSize(0.5f))
+                    .build()
             }
         }
         return MaterialButtonToggleGroup(activity).apply {
@@ -634,11 +834,12 @@ internal class SettingsSection(private val activity: MainActivity) {
         uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
     private fun themeOptionDivider(): View = View(activity).apply {
+        tag = CARD_DIVIDER_TAG
         setBackgroundColor(resColor(R.color.forest_light))
         layoutParams = LinearLayout.LayoutParams(match, dp(1)).apply { leftMargin = dp(40) }
     }
 
-    private fun homeSettingsCard(): View = settingsCard {
+    private fun homeSettingsCard(): View = settingsCard(verticalPaddingDp = 0) {
         val selectedPeriodText = TextView(context).apply {
             textSize = 14f
             gravity = Gravity.END
@@ -686,7 +887,7 @@ internal class SettingsSection(private val activity: MainActivity) {
             .show()
     }
 
-    private fun profileSettingsCard(): View = settingsCard {
+    private fun profileSettingsCard(): View = settingsCard(verticalPaddingDp = 0) {
         addView(settingRow(
             title = "마지막에 본 프로필로 시작",
             subtitle = "앱을 열면 지난번에 보던 개체가 선택돼요",
@@ -712,7 +913,7 @@ internal class SettingsSection(private val activity: MainActivity) {
     private val notificationSettings: NotificationSettings
         get() = activity.notificationSettings
 
-    private fun notificationSettingsCard(): View = settingsCard {
+    private fun notificationSettingsCard(): View = settingsCard(verticalPaddingDp = 0) {
         addView(settingRow(
             title = "오늘의 일정 알림",
             subtitle = "달력에 적어 둔 오늘 일정을 하루 한 번 알려줘요",
@@ -726,7 +927,7 @@ internal class SettingsSection(private val activity: MainActivity) {
                 }
             }
         ))
-        addAppInfoDivider()
+        addAppInfoDivider(marginDp = 0)
         addView(settingRow(
             title = "오늘의 식단 알림",
             subtitle = "개체마다 오늘 먹일 식단을 알려줘요",
@@ -740,7 +941,7 @@ internal class SettingsSection(private val activity: MainActivity) {
                 }
             }
         ))
-        addAppInfoDivider()
+        addAppInfoDivider(marginDp = 0)
         addView(settingRow(
             title = "부화 임박 알림",
             subtitle = "알 부화 예정일이 가까워지면 알려줘요",
@@ -1125,7 +1326,7 @@ internal class SettingsSection(private val activity: MainActivity) {
             .atZone(ZoneId.systemDefault())
             .format(DateTimeFormatter.ofPattern(if (withSeconds) "yyyy년 M월 d일 HH:mm:ss" else "yyyy년 M월 d일 HH:mm"))
 
-    private fun updateSettingsCard(): View = settingsCard {
+    private fun updateSettingsCard(): View = settingsCard(verticalPaddingDp = 0) {
         addView(settingRow(
             title = "앱 시작 시 업데이트 확인",
             subtitle = "새 버전이 나오면 알려줘요",
@@ -1139,7 +1340,7 @@ internal class SettingsSection(private val activity: MainActivity) {
                 }
             }
         ))
-        addAppInfoDivider()
+        addAppInfoDivider(marginDp = 0)
         addView(settingRow(
             title = "베타 업데이트 받기",
             subtitle = "아직 테스트 중인 버전도 받아요",
@@ -1165,7 +1366,7 @@ internal class SettingsSection(private val activity: MainActivity) {
                 checkForUpdate(showNoUpdateToast = true)
             }
             applyButtonHeight(BUTTON_HEIGHT_LARGE_DP)
-            layoutParams = LinearLayout.LayoutParams(match, wrap)
+            layoutParams = LinearLayout.LayoutParams(match, wrap).apply { bottomMargin = dp(16) }
         })
     }
 
@@ -1191,8 +1392,8 @@ internal class SettingsSection(private val activity: MainActivity) {
         LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
             orientation = LinearLayout.HORIZONTAL
-            minimumHeight = dp(56)
-            setPadding(0, dp(4), 0, dp(4))
+            minimumHeight = dp(66)
+            setPadding(0, dp(10), 0, dp(10))
             // One UI처럼 스위치 행은 행 어디를 눌러도 켜고 끈다
             if (trailing is android.widget.CompoundButton) {
                 isClickable = true
@@ -1243,11 +1444,14 @@ internal class SettingsSection(private val activity: MainActivity) {
     /** 설정 카드는 좌우 여백을 조금 넓혀 One UI 목록 묶음처럼 보이게 한다. */
     private fun settingsCard(verticalPaddingDp: Int = 16, content: LinearLayout.() -> Unit): View =
         (activity.settingsCard(verticalPaddingDp, content) as MaterialCardView).apply {
-            getChildAt(0).setPadding(dp(20), dp(verticalPaddingDp), dp(20), dp(verticalPaddingDp))
+            val list = getChildAt(0) as LinearLayout
+            list.setPadding(dp(CARD_SIDE_PADDING_DP), dp(verticalPaddingDp), dp(CARD_SIDE_PADDING_DP), dp(verticalPaddingDp))
+            list.bleedPressableRows(dp(CARD_SIDE_PADDING_DP), dp(verticalPaddingDp))
         }
 
     private fun LinearLayout.addAppInfoDivider(marginDp: Int = 6, startInsetDp: Int = 0) {
         addView(View(context).apply {
+            tag = CARD_DIVIDER_TAG
             setBackgroundColor(resColor(R.color.forest_light))
             layoutParams = LinearLayout.LayoutParams(match, dp(1)).apply {
                 leftMargin = dp(startInsetDp)
@@ -1259,9 +1463,10 @@ internal class SettingsSection(private val activity: MainActivity) {
 
     private fun LinearLayout.addUpdateActionDivider() {
         addView(View(context).apply {
+            tag = CARD_DIVIDER_TAG
             setBackgroundColor(resColor(R.color.forest_light))
             layoutParams = LinearLayout.LayoutParams(match, dp(1)).apply {
-                topMargin = dp(14)
+                topMargin = 0
                 // 버튼 아래 카드 여백(16dp)과 같게 해서, 구분선과 카드 끝 사이 가운데에 버튼이 오게 한다
                 bottomMargin = dp(16)
             }
@@ -1441,6 +1646,10 @@ internal class SettingsSection(private val activity: MainActivity) {
     private val wrap: Int get() = ViewGroup.LayoutParams.WRAP_CONTENT
 
     private companion object {
+        /** One UI 카드 안 글자 시작선. */
+        const val CARD_SIDE_PADDING_DP = 18
+        /** 스크롤이 멈췄는지 확인하는 간격 */
+        const val SNAP_CHECK_MS = 60L
         const val KEY_SETTINGS_PAGE = "settings_page"
         const val KEY_SETTINGS_MENU_SCROLL_Y = "settings_menu_scroll_y"
         const val DRIVE_APPDATA_SCOPE = "https://www.googleapis.com/auth/drive.appdata"

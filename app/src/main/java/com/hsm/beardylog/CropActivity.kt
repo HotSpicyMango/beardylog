@@ -3,7 +3,6 @@ package com.hsm.beardylog
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
-import androidx.activity.OnBackPressedCallback
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -17,6 +16,9 @@ import java.io.File
 import java.io.FileOutputStream
 
 class CropActivity : AppBaseActivity() {
+    override val swipeBackEnabled get() = true
+    override fun canSwipeBack() = intent.getStringExtra(EXTRA_URI).isNullOrBlank()
+    override fun onSwipeBackRefused() = requestClose()
     override val limitContentWidth = false
     private lateinit var binding: ActivityCropBinding
 
@@ -28,13 +30,8 @@ class CropActivity : AppBaseActivity() {
         binding.toolbar.navigationIcon?.let { DrawableCompat.setTint(it, appColor(R.color.text_primary)) }
         binding.toolbar.setNavigationOnClickListener { view ->
             view.clickHaptic()
-            requestClose()
+            closeLikeBackGesture()
         }
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                requestClose()
-            }
-        })
         intent.getStringExtra(EXTRA_URI)?.let(::loadImage)
         binding.saveCropButton.setOnClickListener { view ->
             view.clickHaptic()

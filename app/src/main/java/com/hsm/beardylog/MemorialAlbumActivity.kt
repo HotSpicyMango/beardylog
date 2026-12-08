@@ -34,6 +34,7 @@ import java.io.File
 import kotlin.math.abs
 
 class MemorialAlbumActivity : AppBaseActivity() {
+    override val swipeBackEnabled get() = true
     private lateinit var binding: ActivityMemorialAlbumBinding
     private lateinit var database: AppDatabase
     private var reptileId = -1L
@@ -54,7 +55,7 @@ class MemorialAlbumActivity : AppBaseActivity() {
         binding.toolbar.navigationIcon?.let { DrawableCompat.setTint(it, appColor(R.color.text_primary)) }
         binding.toolbar.setNavigationOnClickListener { view ->
             view.clickHaptic()
-            finish()
+            closeLikeBackGesture()
         }
         database.reptileDao().observeById(reptileId).observe(this) { reptile ->
             binding.toolbar.title = reptile?.let { "${it.name}의 추억 앨범" } ?: "추억 앨범"

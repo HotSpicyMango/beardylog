@@ -2,4 +2,6 @@
 <resources>
     <!-- 앱 전체 카드 모서리. 설정 화면(One UI 스타일)에 맞춰 모든 카드가 같은 값을 쓴다 -->
     <dimen name="card_corner_radius">26dp</dimen>
+    <!-- 카드 안의 작은 요소(선택 표시, 날짜 칸, 입력칸, 칩, 사진, 메뉴) 모서리. 카드(26dp)와 두 단계로만 쓴다 -->
+    <dimen name="item_corner_radius">12dp</dimen>
 </resources>

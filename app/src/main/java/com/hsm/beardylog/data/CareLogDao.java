@@ -12,8 +12,8 @@ public interface CareLogDao {
     @Query("SELECT * FROM care_logs ORDER BY id")
     List<CareLog> all();
 
-    @Query("SELECT * FROM care_logs ORDER BY completedDate DESC, id DESC")
-    LiveData<List<CareLog>> observeAll();
+    @Query("SELECT * FROM care_logs WHERE completedDate >= :fromEpochDay")
+    LiveData<List<CareLog>> observeSince(long fromEpochDay);
     @Query("SELECT l.* FROM care_logs l INNER JOIN care_schedules s ON s.id = l.scheduleId WHERE s.reptileId = :reptileId ORDER BY l.completedDate DESC")
     LiveData<List<CareLog>> observeForReptile(long reptileId);
 
