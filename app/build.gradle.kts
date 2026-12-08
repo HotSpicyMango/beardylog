@@ -36,7 +36,7 @@ android {
         targetSdk = 37
         versionCode = 32
         versionName = "2.0.1"
-
+//      12/9
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // 마이그레이션 테스트가 옛 버전 스키마를 불러올 수 있도록 Room이 버전별 스키마를 내보낸다.
         javaCompileOptions {
