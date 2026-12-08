@@ -38,9 +38,9 @@ class WeightChartView @JvmOverloads constructor(context: Context, attrs: Attribu
         textAlign = Paint.Align.CENTER
         typeface = regularTypeface
     }
-    private val tooltipBackgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.appColor(com.hsm.beardylog.R.color.text_primary) }
+    private val tooltipBackgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.appColor(com.hsm.beardylog.R.color.button_primary) }
     private val tooltipWeightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = context.appColor(com.hsm.beardylog.R.color.surface_card)
+        color = context.appColor(com.hsm.beardylog.R.color.button_on_primary)
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics)
         textAlign = Paint.Align.LEFT
         typeface = numberTypeface
@@ -51,7 +51,8 @@ class WeightChartView @JvmOverloads constructor(context: Context, attrs: Attribu
         textAlign = Paint.Align.CENTER
         typeface = numberTypeface
     }
-    private val tooltipDatePaint =Paint(tooltipWeightPaint).apply { typeface = numberTypeface }
+    // 날짜는 살짝 흐리게 해서 무게가 먼저 읽히게 한다.
+    private val tooltipDatePaint = Paint(tooltipWeightPaint).apply { alpha = 190 }
     // onDraw는 스크롤/터치마다 매 프레임 호출될 수 있어서, 그때마다 새로 만들지 않고 재사용한다.
     private val linePath = Path()
     private val fillPath = Path()

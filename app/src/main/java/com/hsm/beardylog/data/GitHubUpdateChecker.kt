@@ -86,17 +86,28 @@ class GitHubUpdateChecker {
         // 최신 몇 개만 보면 되니 굳이 페이지네이션 없이 한 번에 넉넉히 받아온다.
         private const val RELEASE_LIST_PAGE_SIZE = 5
 
-        /** "1.2.3" 형태의 버전 문자열을 숫자 단위로 비교한다. "-beta" 같은 접미사는 비교에서 제외. */
+        /** semver식 비교: 숫자부가 같으면 접미사 없는 정식이 "-beta.N"보다 새 버전, 베타끼리는 N이 큰 쪽이 새 버전.
+         *  베타로 2.0.1-beta.N을 받은 사람이 같은 번호의 정식 2.0.1로 올라갈 수 있게 하려는 것. */
         fun isNewerVersion(remoteVersion: String, currentVersion: String): Boolean {
-            val remote = remoteVersion.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
-            val current = currentVersion.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
-            val length = maxOf(remote.size, current.size)
-            for (index in 0 until length) {
-                val remotePart = remote.getOrElse(index) { 0 }
-                val currentPart = current.getOrElse(index) { 0 }
-                if (remotePart != currentPart) return remotePart > currentPart
+            val numbers = compareNumbers(remoteVersion.substringBefore('-'), currentVersion.substringBefore('-'))
+            if (numbers != 0) return numbers > 0
+            val remoteSuffix = remoteVersion.substringAfter('-', "")
+            val currentSuffix = currentVersion.substringAfter('-', "")
+            return when {
+                remoteSuffix.isEmpty() -> currentSuffix.isNotEmpty()
+                currentSuffix.isEmpty() -> false
+                else -> compareNumbers(remoteSuffix.filter { it.isDigit() || it == '.' }, currentSuffix.filter { it.isDigit() || it == '.' }) > 0
             }
-            return false
+        }
+
+        private fun compareNumbers(remote: String, current: String): Int {
+            val remoteParts = remote.split('.').map { it.toIntOrNull() ?: 0 }
+            val currentParts = current.split('.').map { it.toIntOrNull() ?: 0 }
+            for (index in 0 until maxOf(remoteParts.size, currentParts.size)) {
+                val diff = remoteParts.getOrElse(index) { 0 }.compareTo(currentParts.getOrElse(index) { 0 })
+                if (diff != 0) return diff
+            }
+            return 0
         }
     }
 }

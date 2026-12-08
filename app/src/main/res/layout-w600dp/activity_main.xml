@@ -55,7 +55,7 @@
                                 <FrameLayout android:layout_width="match_parent" android:layout_height="220dp" android:layout_marginTop="8dp">
                                     <LinearLayout android:id="@+id/homeWeightChartContent" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal">
                                         <com.hsm.beardylog.ui.WeightAxisLabelsView android:id="@+id/weightAxisLabels" android:layout_width="42dp" android:layout_height="match_parent" android:paddingTop="12dp" android:paddingBottom="12dp" />
-                                        <com.hsm.beardylog.ui.HorizontalDragScrollView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:fillViewport="true" android:scrollbars="horizontal">
+                                        <com.hsm.beardylog.ui.HorizontalDragScrollView android:id="@+id/homeWeightChartScroll" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:fillViewport="true" android:scrollbars="horizontal">
                                             <com.hsm.beardylog.ui.WeightChartView android:id="@+id/weightChart" android:layout_width="wrap_content" android:layout_height="match_parent" android:padding="12dp" />
                                         </com.hsm.beardylog.ui.HorizontalDragScrollView>
                                     </LinearLayout>

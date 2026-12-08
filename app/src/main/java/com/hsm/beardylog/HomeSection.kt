@@ -647,6 +647,7 @@ internal class HomeSection(private val activity: MainActivity) {
             activity.binding.homeWeightChartEmpty.setWeightNumberText("${period.displayName} 기록 없음")
             activity.binding.weightChart.setValues(values, weightChartLabels(days), days)
             activity.binding.weightAxisLabels.setValues(values)
+            if (hasVisibleRecords) activity.binding.homeWeightChartScroll.post { activity.binding.homeWeightChartScroll.fullScroll(View.FOCUS_RIGHT) }
             activity.binding.currentWeight.setWeightNumberText(records.lastOrNull()?.grams?.let { "최근 ${formatGrams(it)}g" } ?: "기록 없음")
         }
     }

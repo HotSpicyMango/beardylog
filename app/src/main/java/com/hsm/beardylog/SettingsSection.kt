@@ -2,7 +2,6 @@ package com.hsm.beardylog
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
-import android.animation.ValueAnimator
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -15,8 +14,6 @@ import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Path
-import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.widget.ImageView
@@ -66,7 +63,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.hypot
 
 /**
  * MainActivity의 "설정" 섹션(테마/홈/프로필 설정 + Google Drive 백업·복원 + 앱 업데이트 체크 + 앱 정보) 전용
@@ -679,7 +675,7 @@ internal class SettingsSection(private val activity: MainActivity) {
             addOnButtonCheckedListener { _, checkedId, isChecked ->
                 if (!isChecked || themeTransitionInProgress) return@addOnButtonCheckedListener
                 val picked = buttons.indexOfFirst { it.id == checkedId }.takeIf { it >= 0 } ?: return@addOnButtonCheckedListener
-                beginThemeTransition(buttons[picked])
+                beginThemeTransition()
                 val mode = modes[picked].first
                 val nightNow = activity.resources.configuration.isNight()
                 val nightNext = when (mode) {
@@ -751,19 +747,17 @@ internal class SettingsSection(private val activity: MainActivity) {
             setOnClickListener { view ->
                 if (selected || themeTransitionInProgress) return@setOnClickListener
                 view.selectionHaptic()
-                beginThemeTransition(view)
+                beginThemeTransition()
                 AppThemePreferences.select(context, palette)
                 activity.recreate()
             }
         }
 
-    /** 테마색 전환과 화면 모드(라이트/다크/시스템) 전환 둘 다, 리크리에이트 직전 화면과 누른 위치를 기억해 뒀다가
-     *  [showPendingThemeTransition]에서 그 위치부터 새 테마가 원형으로 퍼지게 한다. */
-    private fun beginThemeTransition(origin: View) {
+    /** 테마색 전환과 화면 모드(라이트/다크/시스템) 전환 둘 다, 리크리에이트 직전 화면을 찍어뒀다가
+     *  [showPendingThemeTransition]에서 새 테마 위로 페이드아웃시키는 데 쓴다. */
+    private fun beginThemeTransition() {
         activity.settingsScrollY = (activity.currentTopContent as? ScrollView)?.scrollY ?: activity.settingsScrollY
         themeTransitionInProgress = true
-        val location = IntArray(2).also(origin::getLocationInWindow)
-        pendingThemeTransitionCenter = PointF(location[0] + origin.width / 2f, location[1] + origin.height / 2f)
         pendingThemeTransitionBitmap?.recycle()
         pendingThemeTransitionBitmap = captureThemeTransitionBitmap()
     }
@@ -789,19 +783,9 @@ internal class SettingsSection(private val activity: MainActivity) {
             bitmap.recycle()
             return
         }
-        val center = pendingThemeTransitionCenter ?: PointF(decorView.width / 2f, decorView.height / 2f)
-        pendingThemeTransitionCenter = null
-        // 이전 화면 캡처를 덮어 두고, 누른 위치에서 커지는 원 안쪽만 뚫어 새 테마가 퍼져 나오게 보인다
-        val hole = Path()
-        var radius = 0f
-        val overlay = object : View(activity) {
-            override fun onDraw(canvas: Canvas) {
-                hole.rewind()
-                hole.addCircle(center.x, center.y, radius, Path.Direction.CW)
-                canvas.clipOutPath(hole)
-                canvas.drawBitmap(bitmap, 0f, 0f, null)
-            }
-        }.apply {
+        val overlay = ImageView(activity).apply {
+            setImageBitmap(bitmap)
+            scaleType = ImageView.ScaleType.FIT_XY
             isClickable = true
             isFocusable = true
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -809,28 +793,19 @@ internal class SettingsSection(private val activity: MainActivity) {
         decorView.addView(overlay, ViewGroup.LayoutParams(match, match))
         // 새 화면의 첫 프레임이 그려진 뒤에 시작한다. 바로 시작하면 무거운 onCreate 동안 앞쪽 프레임이 건너뛰어져 뚝 끊겨 보인다.
         overlay.doOnPreDraw { overlay.post {
-            // 누른 곳에서 가장 먼 모서리까지 닿아야 화면 전체가 덮인다
-            val maxRadius = maxOf(
-                hypot(center.x, center.y),
-                hypot(bitmap.width - center.x, center.y),
-                hypot(center.x, bitmap.height - center.y),
-                hypot(bitmap.width - center.x, bitmap.height - center.y),
-            )
-            ValueAnimator.ofFloat(0f, maxRadius).apply {
-                duration = THEME_TRANSITION_DURATION_MS
-                interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
-                addUpdateListener {
-                    radius = it.animatedValue as Float
-                    overlay.invalidate()
-                }
-                addListener(object : AnimatorListenerAdapter() {
+            overlay.animate()
+                .alpha(0f)
+                .setDuration(THEME_TRANSITION_DURATION_MS)
+                // 처음과 끝을 모두 천천히 해 이전 화면이 갑자기 빠지거나 끝에서 툭 사라지지 않게 한다
+                .setInterpolator(PathInterpolator(0.4f, 0f, 0.2f, 1f))
+                .withLayer()
+                .setListener(object : AnimatorListenerAdapter() {
                     override fun onAnimationEnd(animation: Animator) {
                         decorView.removeView(overlay)
                         bitmap.recycle()
                     }
                 })
-                start()
-            }
+                .start()
         } }
     }
 
@@ -1412,16 +1387,12 @@ internal class SettingsSection(private val activity: MainActivity) {
         addView(infoRow("버전", versionName).apply {
             val valueView = (this as LinearLayout).getChildAt(1) as TextView
             val restore = Runnable { valueView.text = versionName }
-            isClickable = true
-            isFocusable = true
-            val selectableBackground = TypedValue()
-            if (activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, selectableBackground, true)) {
-                setBackgroundResource(selectableBackground.resourceId)
-            }
+            // 투명 배경을 미리 깔아 두면 bleedPressableRows가 눌림 효과(리플)를 씌우지 않는다
+            background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
             // 평소엔 버전 이름만, 누르면 버전 코드를 잠깐 보여 준다
             setOnClickListener { view ->
                 view.clickHaptic()
-                valueView.text = versionCode(info).toString()
+                valueView.text = "${versionCode(info)} · ${if (BuildConfig.DEBUG) "D" else "R"}"
                 removeCallbacks(restore)
                 postDelayed(restore, VERSION_CODE_SHOW_MS)
             }
@@ -1709,11 +1680,10 @@ internal class SettingsSection(private val activity: MainActivity) {
         const val DRIVE_APPDATA_SCOPE = "https://www.googleapis.com/auth/drive.appdata"
         const val GOOGLE_DEVELOPER_ERROR_STATUS_CODE = 10
         const val DISABLED_BUTTON_ALPHA = 0.45f
-        const val THEME_TRANSITION_DURATION_MS = 500L
+        const val THEME_TRANSITION_DURATION_MS = 450L
         const val BACK_FINISH_DURATION_MS = 160L
         /** 뒤에서 들어오는 메뉴가 시작하는 위치(화면 폭 대비). 하위 화면보다 덜 움직여 깊이감을 준다. */
         const val BACK_PARALLAX = 0.25f
         var pendingThemeTransitionBitmap: Bitmap? = null
-        var pendingThemeTransitionCenter: PointF? = null
     }
 }
