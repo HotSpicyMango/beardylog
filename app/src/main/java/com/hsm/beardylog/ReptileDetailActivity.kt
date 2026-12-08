@@ -112,7 +112,7 @@ class ReptileDetailActivity : AppBaseActivity() {
             val note = sheetBinding.noteInput.text?.toString()?.trim().orEmpty()
             MaterialAlertDialogBuilder(this)
                 .setTitle("정말 바꿀까요?")
-                .setMessage("${reptile.name}을(를) 추억프로필로 바꾸면 식단·캘린더 기록이 삭제되고 되돌릴 수 없습니다. 계속할까요?")
+                .setMessage("${reptile.name}을(를) 추억프로필로 바꾸면 식단·캘린더 기록이 삭제되고 되돌릴 수 없어요. 계속할까요?")
                 .setNegativeButton("취소", null)
                 .setPositiveButton("바꾸기") { _, _ ->
                     sheetBinding.saveButton.isEnabled = false
@@ -133,11 +133,11 @@ class ReptileDetailActivity : AppBaseActivity() {
                             }
                         }.onSuccess {
                             dialog.dismiss()
-                            showBriefToast("추억프로필로 바꿨습니다.")
+                            showBriefToast("추억프로필로 바꿨어요")
                             finish()
                         }.onFailure {
                             sheetBinding.saveButton.isEnabled = true
-                            showBriefToast("처리하지 못했습니다")
+                            showBriefToast("처리하지 못했어요")
                         }
                     }
                 }
@@ -158,10 +158,10 @@ class ReptileDetailActivity : AppBaseActivity() {
                         AppDatabase.getInstance(applicationContext).deleteReptileFully(currentId)
                     }
                 }.onSuccess {
-                    showBriefToast("삭제했습니다")
+                    showBriefToast("삭제했어요")
                     finish()
                 }.onFailure {
-                    showBriefToast("삭제하지 못했습니다")
+                    showBriefToast("삭제하지 못했어요")
                 }
             }
         }.show()

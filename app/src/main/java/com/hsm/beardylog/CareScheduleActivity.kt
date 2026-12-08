@@ -50,7 +50,7 @@ class CareScheduleActivity : AppBaseActivity() {
         database = AppDatabase.getInstance(applicationContext)
         val reptileId = intent.getLongExtra(EXTRA_REPTILE_ID, -1L)
         // 다른 화면들과 동일하게, 개체를 특정하지 못하면 들어오지 않는다. 그냥 두면 reptileId=-1로
-        // 저장이 시도되고 FK 위반으로 "저장하지 못했습니다"만 반복돼 원인을 알 수 없다.
+        // 저장이 시도되고 FK 위반으로 "저장하지 못했어요"만 반복돼 원인을 알 수 없다.
         if (reptileId <= 0L) {
             finish()
             return
@@ -146,11 +146,11 @@ class CareScheduleActivity : AppBaseActivity() {
                 binding.saveButton.isEnabled = true
                 initialFormState = currentFormState()
                 binding.saveButton.confirmHaptic()
-                showBriefToast("저장했습니다")
+                showBriefToast("저장했어요")
             }.onFailure {
                 binding.saveButton.isEnabled = true
                 binding.saveButton.rejectHaptic()
-                showBriefToast("저장하지 못했습니다")
+                showBriefToast("저장하지 못했어요")
             }
         }
     }
@@ -160,7 +160,7 @@ class CareScheduleActivity : AppBaseActivity() {
         binding.scheduleList.removeAllViews()
         if (schedules.isEmpty()) {
             binding.scheduleList.addView(TextView(this).apply {
-                text = "등록된 일정이 없습니다"
+                text = "등록된 일정이 없어요"
                 setTextColor(context.appColor(R.color.text_secondary))
                 setPadding(0, dp(8), 0, dp(8))
             })
@@ -260,7 +260,7 @@ class CareScheduleActivity : AppBaseActivity() {
                     database.careLogDao().setStatus(schedule.id, date, status)
                 }
             }.onFailure {
-                showBriefToast("상태를 저장하지 못했습니다")
+                showBriefToast("상태를 저장하지 못했어요")
             }
         }
     }
@@ -276,7 +276,7 @@ class CareScheduleActivity : AppBaseActivity() {
         if (hasUnsavedChanges()) {
             MaterialAlertDialogBuilder(this)
                 .setTitle("변경 사항 취소")
-                .setMessage("작성 중인 내용이 있습니다. 취소하고 이 일정을 수정할까요?")
+                .setMessage("작성 중인 내용이 있어요. 취소하고 이 일정을 수정할까요?")
                 .setNegativeButton("계속 작성", null)
                 .setPositiveButton("수정하기") { _, _ -> applyEdit(schedule) }
                 .show()
@@ -313,9 +313,9 @@ class CareScheduleActivity : AppBaseActivity() {
                     runCatching {
                         withContext(Dispatchers.IO) { database.careScheduleDao().delete(schedule) }
                     }.onSuccess {
-                        showBriefToast("삭제했습니다")
+                        showBriefToast("삭제했어요")
                     }.onFailure {
-                        showBriefToast("삭제하지 못했습니다")
+                        showBriefToast("삭제하지 못했어요")
                     }
                 }
             }
@@ -329,7 +329,7 @@ class CareScheduleActivity : AppBaseActivity() {
         }
         MaterialAlertDialogBuilder(this)
             .setTitle("변경 사항 취소")
-            .setMessage("저장하지 않은 변경 사항이 있습니다. 나가시겠습니까?")
+            .setMessage("저장하지 않은 변경 사항이 있어요. 나갈까요?")
             .setNegativeButton("계속 작성", null)
             .setPositiveButton("나가기") { _, _ -> finish() }
             .show()

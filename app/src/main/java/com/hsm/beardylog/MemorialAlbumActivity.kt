@@ -95,13 +95,13 @@ class MemorialAlbumActivity : AppBaseActivity() {
                 binding.addPhotoButton.isEnabled = true
                 if (failedCount > 0) {
                     binding.root.rejectHaptic()
-                    showBriefToast("${failedCount}장을 추가하지 못했습니다")
+                    showBriefToast("${failedCount}장을 추가하지 못했어요")
                 } else {
                     binding.root.confirmHaptic()
                 }
             }.onFailure {
                 binding.addPhotoButton.isEnabled = true
-                showBriefToast("사진을 추가하지 못했습니다")
+                showBriefToast("사진을 추가하지 못했어요")
             }
         }
     }
@@ -270,7 +270,7 @@ class MemorialAlbumActivity : AppBaseActivity() {
                     }.onSuccess {
                         onDeleted()
                     }.onFailure {
-                        showBriefToast("사진을 삭제하지 못했습니다")
+                        showBriefToast("사진을 삭제하지 못했어요")
                     }
                 }
             }.show()

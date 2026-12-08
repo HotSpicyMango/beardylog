@@ -4,6 +4,7 @@
         <item name="fontFamily">@font/pretendard</item>
         <item name="android:fontFamily">@font/pretendard</item>
         <item name="toolbarStyle">@style/Widget.Beardylog.Toolbar</item>
+        <item name="materialCardViewStyle">@style/Widget.Beardylog.CardView</item>
         <item name="textInputStyle">@style/Widget.Beardylog.TextInputLayout</item>
         <item name="android:textViewStyle">@style/Widget.Beardylog.TextView</item>
         <item name="beardyAccent">@color/palette_ocean_accent</item>
@@ -88,6 +89,12 @@
         <item name="windowSplashScreenBackground">@color/palette_ocean_background</item>
         <item name="windowSplashScreenAnimatedIcon">@android:color/transparent</item>
         <item name="postSplashScreenTheme">@style/Theme.Beardylog</item>
+    </style>
+
+    <!-- Material3 기본 카드는 테두리가 있어서, 앱 전체 카드를 One UI처럼 테두리 없이 둔다. 선택 표시는 코드에서 strokeWidth로 따로 준다. -->
+    <style name="Widget.Beardylog.CardView" parent="Widget.Material3.CardView.Outlined">
+        <item name="strokeWidth">0dp</item>
+        <item name="cardCornerRadius">@dimen/card_corner_radius</item>
     </style>
 
     <style name="TextAppearance.Beardylog.WeightNumber" parent="TextAppearance.Material3.BodyLarge">

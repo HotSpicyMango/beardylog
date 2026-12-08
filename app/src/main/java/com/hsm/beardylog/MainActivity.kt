@@ -165,9 +165,12 @@ class MainActivity : AppBaseActivity() {
     private fun applyBottomBarClearance(content: View) {
         applyWideContentWidth(content)
         val wrapper = binding.bottomNavWrapper ?: return // 넓은 화면은 레일이 옆에 있어 가릴 것이 없다
-        val base = content.getTag(R.id.bottom_bar_clearance_base) as? Int
-            ?: content.paddingBottom.also { content.setTag(R.id.bottom_bar_clearance_base, it) }
-        content.setPadding(content.paddingLeft, content.paddingTop, content.paddingRight, base + wrapper.height)
+        // ScrollView는 자기 아래 여백을 빼고 "더 스크롤할 게 있는지" 따져서, 내용이 여백만큼만 넘치는 화면에선
+        // 눌리는 항목 위에서 시작한 드래그를 가로채지 못한다(테마 선택 화면이 안 밀리던 원인). 그래서 여백은 안쪽 내용에 준다.
+        val padded = (content as? ScrollView)?.getChildAt(0) ?: content
+        val base = padded.getTag(R.id.bottom_bar_clearance_base) as? Int
+            ?: padded.paddingBottom.also { padded.setTag(R.id.bottom_bar_clearance_base, it) }
+        padded.setPadding(padded.paddingLeft, padded.paddingTop, padded.paddingRight, base + wrapper.height)
         if (content is ViewGroup && (content is ScrollView || content is NestedScrollView || content is RecyclerView)) {
             content.clipToPadding = false
             // 일반 ScrollView는 중첩 스크롤이 기본으로 꺼져 있어 CoordinatorLayout까지 스크롤이 전달되지 않는다
@@ -386,7 +389,7 @@ class MainActivity : AppBaseActivity() {
     internal fun replaceTopContentKeepingScroll(content: View) {
         val scrollY = (currentTopContent as? ScrollView)?.scrollY ?: 0
         replaceTopContent(content)
-        (content as? ScrollView)?.let { view -> view.post { view.scrollTo(0, scrollY) } }
+        (content as? ScrollView)?.restoreScrollY(scrollY)
     }
 
     internal fun replaceTopContent(content: View) {

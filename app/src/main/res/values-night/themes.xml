@@ -4,6 +4,7 @@
         <item name="fontFamily">@font/pretendard</item>
         <item name="android:fontFamily">@font/pretendard</item>
         <item name="toolbarStyle">@style/Widget.Beardylog.Toolbar</item>
+        <item name="materialCardViewStyle">@style/Widget.Beardylog.CardView</item>
         <item name="textInputStyle">@style/Widget.Beardylog.TextInputLayout</item>
         <item name="android:textViewStyle">@style/Widget.Beardylog.TextView</item>
         <item name="beardyAccent">@color/palette_ocean_accent</item>

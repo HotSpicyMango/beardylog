@@ -1,4 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MaterialSwitch 트랙: 켜짐은 강조색으로 채우고, 꺼짐은 옅은 강조색 -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:color="?attr/beardyAccentContainer" android:state_checked="true" />
-    <item android:alpha="0.5" android:color="?attr/beardyTextSecondary" />
+    <item android:color="?attr/beardyAccent" android:state_checked="true" />
+    <item android:color="?attr/beardyAccentContainer" />
 </selector>

@@ -4,7 +4,6 @@ import com.hsm.beardylog.ui.formatGrams
 import android.content.Intent
 import android.view.Gravity
 import android.view.View
-import android.widget.AdapterView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -38,8 +37,7 @@ internal class HomeSection(private val activity: MainActivity) {
     // ---- MainActivity가 호출하는 진입점 ----
 
     internal fun setup() {
-        profileSortMode = activity.appSettings.profileSortMode
-        activity.binding.profileSortSpinner.setSelection(profileSortMode)
+        profileSortMode = activity.appSettings.profileSortMode.coerceIn(profileSortLabels().indices)
         observeCareData()
         setupActions()
         loadNotice()
@@ -90,16 +88,13 @@ internal class HomeSection(private val activity: MainActivity) {
 
     internal fun renderDashboard() {
         val selected = activity.reptiles.firstOrNull { it.id == activity.selectedReptileId }
+        renderCurrentProfile(selected)
+        refreshProfileSheet?.invoke()
+        renderInlinePicker()
         if (selected == null) {
-            activity.binding.selectedProfileInfo.text = if (activity.reptiles.isEmpty()) {
-                "개체 프로필을 추가해 관리를 시작해 보세요"
-            } else {
-                "프로필을 선택하면 식단과 무게 정보를 확인할 수 있어요"
-            }
-            activity.binding.selectedProfileDetailButton.visibility = View.GONE
             activity.binding.plannedCareList.removeAllViews()
             activity.binding.plannedCareList.addView(TextView(activity).apply {
-                text = "선택된 개체가 없습니다"
+                text = "선택된 개체가 없어요"
                 setTextColor(activity.appColor(R.color.text_secondary))
                 setPadding(0, dp(8), 0, dp(8))
             })
@@ -131,12 +126,6 @@ internal class HomeSection(private val activity: MainActivity) {
             activity.binding.homeWeightChartEmpty.text = if (activity.reptiles.isEmpty()) "프로필을 추가해 주세요" else "프로필을 선택해 주세요"
             return
         }
-        activity.binding.selectedProfileInfo.text = buildList {
-            add(selected.name)
-            addAll(listOf(selected.species, selected.morph).filter { it.isNotBlank() })
-            add(selected.gender?.ifBlank { "미구분" } ?: "미구분")
-        }.joinToString(" · ")
-        activity.binding.selectedProfileDetailButton.visibility = View.VISIBLE
         val weekStart = LocalDate.now().with(DayOfWeek.MONDAY)
         activity.binding.weekRange.text = "${weekStart.format(DateTimeFormatter.ofPattern("M월 d일"))} - ${weekStart.plusDays(6).format(DateTimeFormatter.ofPattern("M월 d일"))}"
         activity.binding.weekDays.removeAllViews()
@@ -167,100 +156,343 @@ internal class HomeSection(private val activity: MainActivity) {
         loadWeightHistory(selected.id)
     }
 
+    /** 개체 목록이나 정렬이 바뀌었을 때. 카드와(열려 있으면) 선택 시트를 다시 그린다. */
     internal fun renderProfiles() {
-        activity.binding.profileGrid.removeAllViews()
-        val sortedReptiles = sortedProfiles()
-        val totalItems = sortedReptiles.size + 1
-        val columns = profileGridColumns(totalItems)
-        activity.binding.profileGrid.columnCount = columns
+        renderCurrentProfile(activity.reptiles.firstOrNull { it.id == activity.selectedReptileId })
+        refreshProfileSheet?.invoke()
+        renderInlinePicker()
+    }
 
-        val addItem = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-            setOnClickListener { view ->
-                view.clickHaptic()
-                openEditor(null)
-            }
+    /** 홈 맨 위 "현재 개체" 카드. 누르면 개체 선택 시트가 열린다. */
+    private fun renderCurrentProfile(selected: Reptile?) {
+        val b = activity.binding
+        val noProfiles = activity.reptiles.isEmpty()
+        b.currentProfileName.text = when {
+            noProfiles -> "프로필 추가"
+            selected == null -> "개체 선택"
+            else -> selected.name
         }
-        addItem.addView(ImageView(activity).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(56), dp(56))
-            background = activity.getDrawable(R.drawable.bg_profile_add_circle)
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setPadding(0, 0, 0, 0)
-            setImageResource(R.drawable.ic_input_add)
-            imageTintList = android.content.res.ColorStateList.valueOf(activity.appColor(R.color.forest))
-        })
-        addItem.addView(TextView(activity).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(20))
-            text = "프로필 추가"
-            maxLines = 1
-            fitProfileLabel()
-            includeFontPadding = false
-            setTextColor(activity.appColor(R.color.forest))
-            // 테마 폰트에 BOLD를 합성하면 일부 기기에서 시스템 폰트로 대체되어 굵은 파일을 직접 지정한다
-            typeface = activity.resources.pretendardBold()
-            gravity = Gravity.CENTER
-        })
-        activity.binding.profileGrid.addView(addItem, gridCell(0, 0))
+        b.currentProfileMeta.text = when {
+            noProfiles -> "개체 프로필을 추가해 관리를 시작해 보세요"
+            selected == null -> "눌러서 관리할 개체를 골라 주세요"
+            else -> profileMeta(selected)
+        }
+        // 개체가 없으면 시트 대신 바로 추가 화면으로 가므로 펼침 표시를 뺀다
+        b.currentProfileName.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, if (noProfiles) 0 else R.drawable.ic_expand_more, 0)
+        b.currentProfileSwitcher.contentDescription = when {
+            noProfiles -> "프로필 추가"
+            selected == null -> "선택된 개체 없음, 눌러서 개체 고르기"
+            else -> "현재 개체 ${selected.name}, 눌러서 다른 개체 고르기"
+        }
+        b.selectedProfileDetailButton.visibility = if (selected == null) View.GONE else View.VISIBLE
+        bindProfilePhoto(b.currentProfilePhoto, selected, showAddIcon = noProfiles)
+    }
 
-        sortedReptiles.forEachIndexed { index, reptile ->
-            val isSelectedProfile = reptile.id == activity.selectedReptileId
-            val item = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(dp(8), dp(4), dp(8), dp(4))
-                tag = reptile.id
-                contentDescription = "${reptile.name}, ${if (isSelectedProfile) "선택됨, " else ""}눌러 선택, 길게 눌러 상세 보기"
-                if (isSelectedProfile) setBackgroundResource(R.drawable.bg_profile_selected)
-                setOnClickListener { view ->
-                    view.selectionHaptic()
-                    if (activity.selectedReptileId == reptile.id) return@setOnClickListener
-                    activity.selectedReptileId = reptile.id
-                    activity.appSettings.lastSelectedProfileId = reptile.id
-                    renderProfiles()
-                    renderDashboard()
-                }
-                setOnLongClickListener { view ->
-                    view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                    openDetail(reptile.id)
+    private fun profileMeta(reptile: Reptile): String = buildList {
+        addAll(listOf(reptile.species, reptile.morph).filter { it.isNotBlank() })
+        add(reptile.gender?.ifBlank { "미구분" } ?: "미구분")
+    }.joinToString(" · ")
+
+    /** 같은 사진을 다시 불러오면 깜빡이므로, 표시 중인 사진이 바뀔 때만 새로 그린다. */
+    private fun bindProfilePhoto(image: ImageView, reptile: Reptile?, showAddIcon: Boolean = false) {
+        val key = if (showAddIcon) "add" else "${reptile?.id}:${reptile?.photoUri}"
+        if (image.tag == key) return
+        image.tag = key
+        Glide.with(activity).clear(image)
+        image.clipToOutline = true
+        if (showAddIcon) {
+            image.background = activity.getDrawable(R.drawable.bg_profile_add_circle)
+            image.scaleType = ImageView.ScaleType.CENTER_INSIDE
+            image.setImageResource(R.drawable.ic_input_add)
+            image.imageTintList = android.content.res.ColorStateList.valueOf(activity.appColor(R.color.forest))
+            return
+        }
+        image.background = activity.getDrawable(R.drawable.bg_profile_circle)
+        image.scaleType = ImageView.ScaleType.CENTER_CROP
+        image.imageTintList = null
+        image.setImageResource(R.drawable.ic_lizard_placeholder)
+        reptile?.photoUri?.let { uri ->
+            Glide.with(activity)
+                .load(android.net.Uri.parse(uri))
+                .override(dp(56), dp(56))
+                .centerCrop()
+                .placeholder(R.drawable.ic_lizard_placeholder)
+                .error(R.drawable.ic_lizard_placeholder)
+                .into(image)
+        }
+    }
+
+    /** 열려 있는 개체 선택 시트를 현재 데이터로 다시 그린다. 시트가 닫혀 있으면 null. */
+    private var refreshProfileSheet: (() -> Unit)? = null
+
+    /** 오늘 예정된 식단 중 아직 완료하지 않은 것이 있는지. 시트의 빨간 점에 쓴다. */
+    private fun hasPendingDietToday(reptileId: Long): Boolean {
+        val today = LocalDate.now()
+        return schedules.any { schedule ->
+            schedule.reptileId == reptileId && schedule.isDiet() && schedule.isScheduledOn(today) &&
+                careLogs.none { it.scheduleId == schedule.id && it.completedDate == today.toEpochDay() && it.status == "완료" }
+        }
+    }
+
+    private fun showProfileSheet() {
+        val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(activity)
+        var query = ""
+        val surface = activity.appColor(R.color.surface_card)
+        val root = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(surface)
+            setPadding(dp(20), dp(20), dp(20), dp(24))
+        }
+        val sortButton = TextView(activity).apply {
+            textSize = 13f
+            setTextColor(activity.appColor(R.color.text_secondary))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            val ripple = android.util.TypedValue()
+            if (activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)) setBackgroundResource(ripple.resourceId)
+        }
+        root.addView(LinearLayout(activity).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), 0, 0, 0)
+            addView(TextView(activity).apply {
+                text = "개체 선택"
+                textSize = 21f
+                setTextColor(activity.appColor(R.color.text_primary))
+                typeface = activity.resources.pretendardBold()
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(sortButton)
+        })
+        val legend = TextView(activity).apply {
+            text = "빨간 점은 오늘 식단을 아직 안 한 개체예요"
+            textSize = 13f
+            setTextColor(activity.appColor(R.color.text_secondary))
+            setPadding(dp(4), dp(2), 0, 0)
+        }
+        root.addView(legend)
+        // 개체가 많을 때만 검색창을 둔다. 몇 마리일 때는 한눈에 보여서 오히려 방해가 된다.
+        val searchInput = if (activity.reptiles.size > PROFILE_SEARCH_THRESHOLD) {
+            val layout = com.google.android.material.textfield.TextInputLayout(activity).apply { hint = "이름, 종, 모프로 찾기" }
+            val input = com.google.android.material.textfield.TextInputEditText(layout.context).apply {
+                maxLines = 1
+                inputType = android.text.InputType.TYPE_CLASS_TEXT
+                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            }
+            layout.addView(input)
+            root.addView(layout, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+            input
+        } else null
+        val emptyText = TextView(activity).apply {
+            text = "찾는 개체가 없어요"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(activity.appColor(R.color.text_secondary))
+            setPadding(0, dp(24), 0, dp(24))
+            visibility = View.GONE
+        }
+        root.addView(emptyText)
+        val sheetWidth = minOf(activity.resources.displayMetrics.widthPixels, dp(PROFILE_SHEET_MAX_WIDTH_DP))
+        val columns = ((sheetWidth - dp(40)) / dp(PROFILE_CELL_MIN_WIDTH_DP)).coerceAtLeast(3)
+        val cellWidth = (sheetWidth - dp(40)) / columns
+        val grid = android.widget.GridLayout(activity).apply { columnCount = columns }
+        root.addView(grid, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
+
+        fun render() {
+            sortButton.text = "${profileSortLabels()[profileSortMode]} ▾"
+            sortButton.contentDescription = "정렬: ${profileSortLabels()[profileSortMode]}, 눌러 변경"
+            val words = query.trim()
+            val reptiles = sortedProfiles().filter { reptile ->
+                words.isEmpty() || listOf(reptile.name, reptile.species, reptile.morph).any { it.contains(words, ignoreCase = true) }
+            }
+            val pending = reptiles.map { hasPendingDietToday(it.id) }
+            legend.visibility = if (pending.any { it }) View.VISIBLE else View.GONE
+            emptyText.visibility = if (reptiles.isEmpty() && words.isNotEmpty()) View.VISIBLE else View.GONE
+            fillProfileGrid(grid, cellWidth, reptiles, pending, showAddCell = words.isEmpty(), beforeAction = dialog::dismiss)
+        }
+
+        sortButton.setOnClickListener { view ->
+            view.clickHaptic()
+            android.widget.PopupMenu(activity, view).apply {
+                profileSortLabels().forEachIndexed { index, label -> menu.add(0, index, index, label) }
+                menu.setGroupCheckable(0, true, true)
+                menu.findItem(profileSortMode)?.isChecked = true
+                setOnMenuItemClickListener { item ->
+                    if (profileSortMode != item.itemId) {
+                        profileSortMode = item.itemId
+                        activity.appSettings.profileSortMode = item.itemId
+                        render()
+                        renderInlinePicker()
+                    }
                     true
                 }
-            }
-            val image = ImageView(activity).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(56), dp(56))
-                background = activity.getDrawable(R.drawable.bg_profile_circle)
-                clipToOutline = true
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                setPadding(0, 0, 0, 0)
-                setImageResource(R.drawable.ic_lizard_placeholder)
-                reptile.photoUri?.let { uri ->
-                    Glide.with(activity)
-                        .load(android.net.Uri.parse(uri))
-                        .override(dp(56), dp(56))
-                        .centerCrop()
-                        .placeholder(R.drawable.ic_lizard_placeholder)
-                        .error(R.drawable.ic_lizard_placeholder)
-                        .into(this)
-                }
-            }
-            item.addView(image)
-            item.addView(TextView(activity).apply {
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(20))
-                text = reptile.name
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                fitProfileLabel()
-                includeFontPadding = false
-                setTextColor(if (isSelectedProfile) activity.appColor(R.color.forest) else activity.appColor(R.color.text_secondary))
-                // 테마 폰트에 스타일을 합성하면 시스템 폰트로 대체되어 굵기별 패밀리를 직접 지정한다
-                typeface = if (isSelectedProfile) activity.resources.pretendardBold() else activity.resources.getFont(R.font.pretendard)
-                setPadding(0, dp(3), 0, 0)
-                gravity = Gravity.CENTER
-            })
-            val itemIndex = index + 1
-            activity.binding.profileGrid.addView(item, gridCell(itemIndex / columns, itemIndex % columns))
+            }.show()
         }
+        searchInput?.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                query = s?.toString().orEmpty()
+                render()
+            }
+        })
+        searchInput?.let { root.dismissKeyboardOnOutsideTouch(it) }
+
+        render()
+        refreshProfileSheet = ::render
+        dialog.setOnDismissListener { refreshProfileSheet = null }
+        dialog.setContentView(androidx.core.widget.NestedScrollView(activity).apply { addView(root) })
+        dialog.openFullyExpanded()
+        dialog.show()
+    }
+
+    private fun selectProfile(reptile: Reptile) {
+        if (activity.selectedReptileId == reptile.id) return
+        activity.selectedReptileId = reptile.id
+        activity.appSettings.lastSelectedProfileId = reptile.id
+        renderDashboard()
+    }
+
+    /** 시트와 넓은 화면의 펼침 목록이 함께 쓰는 개체 격자. beforeAction은 칸을 누를 때 먼저 실행된다(시트 닫기). */
+    private fun fillProfileGrid(
+        grid: android.widget.GridLayout,
+        cellWidth: Int,
+        reptiles: List<Reptile>,
+        pending: List<Boolean>,
+        showAddCell: Boolean,
+        beforeAction: () -> Unit = {},
+    ) {
+        grid.removeAllViews()
+        if (showAddCell) {
+            grid.addView(profileCell(cellWidth, label = "프로필 추가", reptile = null, selected = false, pending = false,
+                onClick = { beforeAction(); openEditor(null) }))
+        }
+        reptiles.forEachIndexed { index, reptile ->
+            grid.addView(profileCell(cellWidth, label = reptile.name, reptile = reptile,
+                selected = reptile.id == activity.selectedReptileId, pending = pending[index],
+                onClick = { beforeAction(); selectProfile(reptile) },
+                onLongClick = { beforeAction(); openDetail(reptile.id) }))
+        }
+    }
+
+    /** 마지막으로 그린 펼침 목록의 내용. 같으면 다시 만들지 않는다(식단 기록이 바뀔 때마다 사진이 깜빡이지 않게). */
+    private var inlinePickerKey: List<Any?>? = null
+
+    /** 넓은 화면(layout-w600dp)에서만 있는 펼침 목록. 카드 아래 빈 공간에 개체 격자를 바로 보여 준다.
+     *  너무 길어지지 않게 몇 줄까지만 보여 주고, 나머지는 "전체 보기"로 시트를 연다. */
+    private fun renderInlinePicker() {
+        val container = activity.binding.inlineProfilePicker ?: return
+        if (activity.reptiles.isEmpty()) {
+            container.visibility = View.GONE
+            inlinePickerKey = null
+            return
+        }
+        container.visibility = View.VISIBLE
+        val width = container.width - container.paddingStart - container.paddingEnd
+        if (width <= 0) {
+            // 첫 레이아웃 전에는 폭을 모르므로 레이아웃이 끝난 뒤 다시 그린다
+            container.post { if (container.width > 0) renderInlinePicker() }
+            return
+        }
+        val columns = (width / dp(PROFILE_CELL_MIN_WIDTH_DP)).coerceAtLeast(3)
+        val cellWidth = width / columns
+        val all = sortedProfiles()
+        val capacity = columns * INLINE_PICKER_MAX_ROWS - 1 // 맨 앞 "프로필 추가" 칸
+        // 선택한 개체가 보이는 줄 밖에 있으면 마지막 칸을 그 개체로 채워 늘 보이게 한다
+        val selected = all.firstOrNull { it.id == activity.selectedReptileId }
+        val shown = all.take(capacity).let { head ->
+            if (selected == null || selected in head) head else head.dropLast(1) + selected
+        }
+        val pending = shown.map { hasPendingDietToday(it.id) }
+        val key = listOf(columns, cellWidth, activity.selectedReptileId, all.size) +
+            shown.mapIndexed { i, r -> listOf(r.id, r.name, r.photoUri, pending[i]) }
+        if (key == inlinePickerKey) return
+        inlinePickerKey = key
+
+        container.removeAllViews()
+        val grid = android.widget.GridLayout(activity).apply { columnCount = columns }
+        fillProfileGrid(grid, cellWidth, shown, pending, showAddCell = true)
+        container.addView(grid)
+        if (pending.any { it }) container.addView(TextView(activity).apply {
+            text = "빨간 점은 오늘 식단을 아직 안 한 개체예요"
+            textSize = 12f
+            setTextColor(activity.appColor(R.color.text_secondary))
+            setPadding(dp(6), dp(6), 0, 0)
+        })
+        if (all.size > shown.size) container.addView(TextView(activity).apply {
+            text = "전체 ${all.size}마리 보기"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            minHeight = dp(44)
+            setTextColor(activity.appColor(R.color.forest))
+            typeface = activity.resources.pretendardBold()
+            val ripple = android.util.TypedValue()
+            if (activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)) setBackgroundResource(ripple.resourceId)
+            setOnClickListener { view -> view.clickHaptic(); showProfileSheet() }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+    }
+
+    /** 시트의 개체 칸: 동그란 사진(오늘 식단 미실시면 빨간 점) + 이름. reptile이 null이면 "프로필 추가" 칸. */
+    private fun profileCell(
+        width: Int,
+        label: String,
+        reptile: Reptile?,
+        selected: Boolean,
+        pending: Boolean,
+        onClick: () -> Unit,
+        onLongClick: (() -> Unit)? = null,
+    ): View = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        setPadding(dp(4), dp(8), dp(4), dp(6))
+        if (selected) setBackgroundResource(R.drawable.bg_profile_selected) else {
+            val ripple = android.util.TypedValue()
+            if (activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)) setBackgroundResource(ripple.resourceId)
+        }
+        layoutParams = android.widget.GridLayout.LayoutParams().apply {
+            this.width = width
+            height = android.widget.GridLayout.LayoutParams.WRAP_CONTENT
+        }
+        contentDescription = when {
+            reptile == null -> "프로필 추가"
+            else -> listOfNotNull(
+                label,
+                "오늘 식단 미실시".takeIf { pending },
+                "선택됨".takeIf { selected },
+                "눌러 선택, 길게 눌러 상세 보기",
+            ).joinToString(", ")
+        }
+        setOnClickListener { view ->
+            if (reptile == null) view.clickHaptic() else view.selectionHaptic()
+            onClick()
+        }
+        onLongClick?.let { action ->
+            setOnLongClickListener { view ->
+                view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                action()
+                true
+            }
+        }
+        addView(android.widget.FrameLayout(context).apply {
+            addView(ImageView(context).also { bindProfilePhoto(it, reptile, showAddIcon = reptile == null) },
+                android.widget.FrameLayout.LayoutParams(dp(56), dp(56)))
+            if (pending) addView(View(context).apply {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(activity.appColor(R.color.danger))
+                    setStroke(dp(2), activity.appColor(R.color.surface_card))
+                }
+            }, android.widget.FrameLayout.LayoutParams(dp(14), dp(14), Gravity.TOP or Gravity.END))
+        }, LinearLayout.LayoutParams(dp(56), dp(56)))
+        addView(TextView(context).apply {
+            text = label
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            fitProfileLabel()
+            includeFontPadding = false
+            gravity = Gravity.CENTER
+            setPadding(0, dp(5), 0, 0)
+            setTextColor(activity.appColor(if (reptile == null || selected) R.color.forest else R.color.text_secondary))
+            // 테마 폰트에 스타일을 합성하면 시스템 폰트로 대체되어 굵기별 패밀리를 직접 지정한다
+            typeface = if (reptile == null || selected) activity.resources.pretendardBold() else activity.resources.getFont(R.font.pretendard)
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(22)))
     }
 
     internal fun loadWeightHistory(reptileId: Long) {
@@ -320,16 +552,9 @@ internal class HomeSection(private val activity: MainActivity) {
             view.confirmHaptic()
             activity.selectedReptileId?.let(::openDetail)
         }
-        activity.binding.profileSortSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (profileSortMode != position) {
-                    profileSortMode = position
-                    activity.appSettings.profileSortMode = position
-                    renderProfiles()
-                }
-            }
-
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        activity.binding.currentProfileSwitcher.setOnClickListener { view ->
+            view.clickHaptic()
+            if (activity.reptiles.isEmpty()) openEditor(null) else showProfileSheet()
         }
         activity.binding.weightDetailButton.setOnClickListener { view ->
             view.clickHaptic()
@@ -347,29 +572,75 @@ internal class HomeSection(private val activity: MainActivity) {
             .map { it to today }
         if (occurrences.isEmpty()) {
             activity.binding.plannedCareList.addView(TextView(activity).apply {
-                text = "오늘 예정된 식단이 없습니다"
+                text = "오늘 예정된 식단이 없어요"
                 setTextColor(activity.appColor(R.color.text_secondary))
                 setPadding(0, dp(8), 0, dp(8))
             })
             return
         }
-        occurrences.forEach { (schedule, date) ->
-            val status = careLogs.firstOrNull { it.scheduleId == schedule.id && it.completedDate == date.toEpochDay() }?.status ?: "미실시"
-            val check = android.widget.CheckBox(activity).apply {
-                text = buildString {
-                    append("${date.format(DateTimeFormatter.ofPattern("M/d (E)"))}  ${schedule.careType}")
-                    if (!schedule.memo.isNullOrBlank()) append(" · ${schedule.memo}")
-                    append("  [$status]")
-                }
-                isChecked = status == "완료"
-                setTextColor(if (status == "미실시") activity.appColor(R.color.danger) else activity.appColor(R.color.text_primary))
-                setOnClickListener { view ->
-                    view.selectionHaptic()
-                    setCareStatus(schedule, date.toEpochDay(), if (isChecked) "완료" else "미실시")
-                }
-                layoutParams = LinearLayout.LayoutParams(-1, dp(48))
+        activity.binding.plannedCareList.addView(activity.settingsCard(verticalPaddingDp = 6) {
+            occurrences.forEachIndexed { index, (schedule, date) ->
+                val status = careLogs.firstOrNull { it.scheduleId == schedule.id && it.completedDate == date.toEpochDay() }?.status ?: "미실시"
+                if (index > 0) addView(View(context).apply {
+                    setBackgroundColor(activity.appColor(R.color.forest_light))
+                    layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply { marginStart = dp(40) }
+                })
+                addView(reminderRow(schedule, date, status))
             }
-            activity.binding.plannedCareList.addView(check)
+        })
+    }
+
+    /** 체크 · 식단 이름/날짜 · 상태 배지. 행 전체가 체크 영역이다. */
+    private fun reminderRow(schedule: CareSchedule, date: LocalDate, status: String): View {
+        val done = status == "완료"
+        val dateText = date.format(DateTimeFormatter.ofPattern("M/d (E)"))
+        return LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(64)
+            val ripple = android.util.TypedValue()
+            if (activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)) {
+                setBackgroundResource(ripple.resourceId)
+            }
+            contentDescription = "$dateText ${schedule.careType}, $status"
+            addView(com.google.android.material.checkbox.MaterialCheckBox(context).apply {
+                isChecked = done
+                isClickable = false
+                isFocusable = false
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                buttonTintList = android.content.res.ColorStateList.valueOf(
+                    activity.appColor(if (done) R.color.forest else R.color.text_secondary)
+                )
+            }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = -dp(6) })
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(context).apply {
+                    text = schedule.careType
+                    textSize = 17f
+                    setTextColor(activity.appColor(R.color.text_primary))
+                })
+                addView(TextView(context).apply {
+                    text = listOfNotNull(dateText, schedule.memo?.takeIf { it.isNotBlank() }).joinToString(" · ")
+                    textSize = 14f
+                    setTextColor(activity.appColor(R.color.text_secondary))
+                })
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) })
+            addView(TextView(context).apply {
+                text = status
+                textSize = 13f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                val accent = activity.appColor(if (done) R.color.forest else R.color.danger)
+                setTextColor(accent)
+                setPadding(dp(10), dp(4), dp(10), dp(4))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(99).toFloat()
+                    setColor(if (done) activity.appColor(R.color.forest_light) else androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 0x24))
+                }
+            })
+            setOnClickListener { view ->
+                view.selectionHaptic()
+                setCareStatus(schedule, date.toEpochDay(), if (done) "미실시" else "완료")
+            }
         }
     }
 
@@ -380,26 +651,13 @@ internal class HomeSection(private val activity: MainActivity) {
                     activity.database.careLogDao().setStatus(schedule.id, date, status)
                 }
             }.onFailure {
-                activity.showBriefToast("상태를 저장하지 못했습니다")
+                activity.showBriefToast("상태를 저장하지 못했어요")
             }
         }
     }
 
 
-    private fun gridCell(row: Int, column: Int): android.widget.GridLayout.LayoutParams = android.widget.GridLayout.LayoutParams(
-        android.widget.GridLayout.spec(row), android.widget.GridLayout.spec(column)
-    ).apply {
-        width = dp(PROFILE_GRID_CELL_WIDTH_DP)
-        height = dp(96)
-    }
-
-    private fun profileGridColumns(totalItems: Int): Int {
-        val balancedColumns = ((totalItems + PROFILE_GRID_ROWS - 1) / PROFILE_GRID_ROWS).coerceAtLeast(1)
-        val scrollWidth = (activity.binding.profileGrid.parent as? View)?.width?.takeIf { it > 0 }
-            ?: (activity.contentWidthPx - dp(PROFILE_GRID_FALLBACK_HORIZONTAL_PADDING_DP))
-        val visibleColumns = (scrollWidth / dp(PROFILE_GRID_CELL_WIDTH_DP)).coerceAtLeast(1)
-        return balancedColumns.coerceAtLeast(visibleColumns)
-    }
+    private fun profileSortLabels(): Array<String> = activity.resources.getStringArray(R.array.profile_sort_types)
 
     private fun sortedProfiles(): List<Reptile> {
         return ProfileSorter.sortedProfiles(activity.reptiles, profileSortMode)
@@ -420,8 +678,10 @@ internal class HomeSection(private val activity: MainActivity) {
 
     companion object {
         private const val NOTICE_URL = "https://raw.githubusercontent.com/HotSpicyMango/beardylog/master/notice.txt"
-        private const val PROFILE_GRID_ROWS = 2
-        private const val PROFILE_GRID_CELL_WIDTH_DP = 82
-        private const val PROFILE_GRID_FALLBACK_HORIZONTAL_PADDING_DP = 40
+        private const val PROFILE_CELL_MIN_WIDTH_DP = 82
+        /** M3 바텀시트 최대 폭(640dp). 태블릿에서 칸 수를 이 폭 기준으로 센다. */
+        private const val PROFILE_SHEET_MAX_WIDTH_DP = 640
+        private const val PROFILE_SEARCH_THRESHOLD = 8
+        private const val INLINE_PICKER_MAX_ROWS = 3
     }
 }

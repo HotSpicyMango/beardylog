@@ -187,7 +187,7 @@ class ReptileEditActivity : AppBaseActivity() {
         }
         MaterialAlertDialogBuilder(this)
             .setTitle("변경 사항 취소")
-            .setMessage("저장하지 않은 변경 사항이 있습니다. 나가시겠습니까?")
+            .setMessage("저장하지 않은 변경 사항이 있어요. 나갈까요?")
             .setNegativeButton("계속 작성", null)
             .setPositiveButton("나가기") { _, _ -> finish() }
             .show()
@@ -239,12 +239,12 @@ class ReptileEditActivity : AppBaseActivity() {
             }.onSuccess {
                 initialFormState = currentFormState()
                 binding.saveButton.confirmHaptic()
-                showBriefToast("저장했습니다")
+                showBriefToast("저장했어요")
                 finish()
             }.onFailure {
                 binding.saveButton.isEnabled = true
                 binding.saveButton.rejectHaptic()
-                showBriefToast("저장하지 못했습니다")
+                showBriefToast("저장하지 못했어요")
             }
         }
     }

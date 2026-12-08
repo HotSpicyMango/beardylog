@@ -14,6 +14,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.ScrollView
 import android.widget.Toast
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -79,27 +80,20 @@ abstract class AppBaseActivity : AppCompatActivity() {
     }
 
     private fun installSystemBarInsets(root: View) {
+        val initialLeft = root.paddingLeft
         val initialTop = root.paddingTop
+        val initialRight = root.paddingRight
         val initialBottom = root.paddingBottom
         val bottomBar = bottomInsetTarget
         val bottomBarInitialPadding = bottomBar?.paddingBottom ?: 0
-        val bottomBarInitialLeft = bottomBar?.paddingLeft ?: 0
-        val bottomBarInitialRight = bottomBar?.paddingRight ?: 0
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            if (bottomBar != null) {
-                view.setPadding(view.paddingLeft, initialTop + bars.top, view.paddingRight, initialBottom)
-                // 가로 모드에서 3버튼 내비게이션/디스플레이 컷아웃이 옆에 있을 때 바가 그 아래로 들어가지 않도록 좌우 인셋도 반영
-                val sides = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-                bottomBar.setPadding(
-                    bottomBarInitialLeft + sides.left,
-                    bottomBar.paddingTop,
-                    bottomBarInitialRight + sides.right,
-                    bottomBarInitialPadding + bars.bottom,
-                )
-            } else {
-                view.setPadding(view.paddingLeft, initialTop + bars.top, view.paddingRight, initialBottom + bars.bottom)
-            }
+            // 가로 모드에서 전면 카메라(컷아웃)나 3버튼 내비게이션이 옆에 오면 그 폭만큼 화면 전체(레일·하단바 포함)를 안쪽으로 민다.
+            // 컷아웃은 시스템 바 인셋에 포함되지 않아 따로 합쳐야 한다.
+            val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val bottom = if (bottomBar != null) initialBottom else initialBottom + bars.bottom
+            view.setPadding(initialLeft + safe.left, initialTop + safe.top, initialRight + safe.right, bottom)
+            bottomBar?.setPadding(bottomBar.paddingLeft, bottomBar.paddingTop, bottomBar.paddingRight, bottomBarInitialPadding + bars.bottom)
             insets
         }
         ViewCompat.requestApplyInsets(root)
@@ -188,14 +182,65 @@ internal fun Resources.pretendardBold(): Typeface = Typeface.create(getFont(R.fo
 
 internal fun Context.dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-/** 설정·달력 화면이 같이 쓰는 테두리 카드. */
+/** 탭 화면 맨 위 제목. expanded(폰): One UI처럼 위쪽 빈 영역 아래 가운데에 큰 제목을 두어 목록이 엄지가 닿는 아래쪽에서 시작한다.
+ *  넓은 화면은 두 칸 레이아웃이라 작은 왼쪽 정렬 제목을 쓴다. */
+internal fun Context.largeHeader(title: String, subtitle: String, expanded: Boolean): View = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    if (expanded) {
+        gravity = android.view.Gravity.CENTER_HORIZONTAL or android.view.Gravity.BOTTOM
+        minimumHeight = (resources.displayMetrics.heightPixels * 0.22f).toInt()
+        setPadding(0, 0, 0, dp(28))
+    } else {
+        setPadding(0, 0, 0, dp(12))
+    }
+    addView(android.widget.TextView(context).apply {
+        text = title
+        textSize = if (expanded) 32f else 28f
+        typeface = resources.pretendardBold()
+        setTextColor(appColor(R.color.text_primary))
+        if (expanded) gravity = android.view.Gravity.CENTER
+    })
+    addView(android.widget.TextView(context).apply {
+        text = subtitle
+        textSize = 14f
+        setTextColor(appColor(R.color.text_secondary))
+        setPadding(0, dp(if (expanded) 8 else 4), 0, 0)
+        if (expanded) gravity = android.view.Gravity.CENTER
+    })
+}
+
+/** 탭 안 하위 화면(설정·브리딩·추억공간)의 뒤로가기 줄. 별도 화면 툴바처럼 ← 아이콘과 돌아갈 화면 이름을 보여준다. */
+internal fun Context.backBar(label: String, onBack: () -> Unit): View = LinearLayout(this).apply {
+    gravity = android.view.Gravity.CENTER_VERTICAL
+    isClickable = true
+    isFocusable = true
+    contentDescription = "뒤로가기, $label"
+    setOnClickListener { view ->
+        view.clickHaptic()
+        onBack()
+    }
+    addView(android.widget.ImageView(context).apply {
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        setImageResource(R.drawable.ic_back)
+        imageTintList = android.content.res.ColorStateList.valueOf(appColor(R.color.text_primary))
+        scaleType = android.widget.ImageView.ScaleType.CENTER
+    }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = -dp(12) }) // 아이콘을 본문 왼쪽 선에 맞춘다
+    addView(android.widget.TextView(context).apply {
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        text = label
+        textSize = 17f
+        typeface = resources.pretendardBold()
+        setTextColor(appColor(R.color.text_primary))
+    })
+}
+
+/** 앱 전체가 같이 쓰는 카드(테두리 없음). */
 internal fun Context.settingsCard(verticalPaddingDp: Int = 16, content: LinearLayout.() -> Unit): View =
     MaterialCardView(this).apply {
-        radius = dp(18).toFloat()
+        radius = resources.getDimension(R.dimen.card_corner_radius)
         cardElevation = 0f
         setCardBackgroundColor(appColor(R.color.surface_card))
-        strokeColor = appColor(R.color.forest_light)
-        strokeWidth = dp(1)
+        strokeWidth = 0
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -203,6 +248,58 @@ internal fun Context.settingsCard(verticalPaddingDp: Int = 16, content: LinearLa
             content()
         })
     }
+
+/** 넓은 화면 목록·상세 2칸의 스크롤 위치. 데이터가 바뀌어 화면을 다시 그려도 두 칸이 보던 곳에 머물게 한다. */
+internal class PaneScrollState {
+    var list = 0
+    var detail = 0
+    fun reset() {
+        list = 0
+        detail = 0
+    }
+}
+
+/** 넓은 화면에서 왼쪽 목록과 오른쪽 상세를 나란히 두고, 두 칸이 각자 따로 스크롤되게 한다. */
+internal fun Context.wideListDetailPane(list: ScrollView, detail: ScrollView, state: PaneScrollState): View {
+    // 목록 칸 오른쪽 여백을 줄여, 두 칸 사이 간격이 상세 칸 왼쪽 여백(24dp) 정도가 되게 한다
+    list.getChildAt(0)?.let { it.setPadding(it.paddingLeft, it.paddingTop, dp(4), it.paddingBottom) }
+    list.bindPaneScroll({ state.list }) { state.list = it }
+    detail.bindPaneScroll({ state.detail }) { state.detail = it }
+    return LinearLayout(this).apply {
+        setBackgroundColor(appColor(R.color.surface_alt))
+        setTag(R.id.wide_two_pane, true)
+        addView(list, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        addView(detail, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.4f))
+    }
+}
+
+private fun ScrollView.bindPaneScroll(get: () -> Int, set: (Int) -> Unit) {
+    restoreScrollY(get())
+    setOnScrollChangeListener { _, _, scrollY, _, _ -> set(scrollY) }
+}
+
+/** 새로 만든 스크롤 화면을 보던 위치로 되돌린다.
+ *  막 만든 화면은 내용 높이나 하단바 여백이 아직 정해지지 않아 바로(또는 post로) scrollTo하면 0으로 잘린다
+ *  (테마를 바꾸거나 목록을 다시 그리면 맨 위로 튀던 원인). 레이아웃이 바뀔 때마다 목표까지 다시 시도하고,
+ *  닿거나 사용자가 화면을 만지면 그만둔다. */
+@android.annotation.SuppressLint("ClickableViewAccessibility") // 터치를 소비하지 않고 복원만 멈춘다
+internal fun ScrollView.restoreScrollY(target: Int) {
+    if (target <= 0) return
+    lateinit var onLayout: View.OnLayoutChangeListener
+    fun stop() {
+        removeOnLayoutChangeListener(onLayout)
+        setOnTouchListener(null)
+    }
+    onLayout = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        scrollTo(0, target)
+        if (scrollY == target) stop()
+    }
+    addOnLayoutChangeListener(onLayout)
+    setOnTouchListener { _, event ->
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) stop()
+        false
+    }
+}
 
 /** 버튼 높이 2단계: 화면 폭 버튼(LARGE)과 카드 안 작은 버튼(COMPACT). */
 internal const val BUTTON_HEIGHT_LARGE_DP = 44

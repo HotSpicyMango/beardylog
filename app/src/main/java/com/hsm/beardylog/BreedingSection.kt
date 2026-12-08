@@ -60,12 +60,17 @@ internal class BreedingSection(private val activity: MainActivity) {
         }
     }
 
+    /** 넓은 화면 목록·상세 2칸의 스크롤 위치 */
+    private val paneScroll = PaneScrollState()
+
     fun leave() {
         detailPairId = null
+        paneScroll.reset()
     }
 
+    /** 넓은 화면은 목록과 상세가 함께 보이므로 뒤로가기로 닫을 상세가 없다. */
     fun closeDetail(): Boolean {
-        if (detailPairId == null) return false
+        if (activity.isWide || detailPairId == null) return false
         detailPairId = null
         return true
     }
@@ -81,12 +86,24 @@ internal class BreedingSection(private val activity: MainActivity) {
         val id = detailPairId
         val pair = id?.let { i -> pairs.firstOrNull { it.id == i } }
         if (id != null && pair == null) detailPairId = null
+        if (activity.isWide && pairs.isNotEmpty()) {
+            // 넓은 화면: 왼쪽 목록, 오른쪽 선택한 기록(고른 것이 없으면 첫 번째)
+            val selected = pair ?: sortedPairs().first()
+            return activity.wideListDetailPane(
+                createListView(selectedId = selected.id) as ScrollView,
+                createDetailView(selected, showBack = false) as ScrollView,
+                paneScroll
+            )
+        }
         return if (pair != null) createDetailView(pair) else createListView()
     }
 
+    private fun sortedPairs(): List<BreedingPair> =
+        pairs.sortedWith(compareBy<BreedingPair> { it.sortOrder }.thenBy { it.id })
+
     // ---- 목록 화면 ----
 
-    private fun createListView(): View {
+    private fun createListView(selectedId: Long? = null): View {
         val scrollView = ScrollView(activity).apply {
             isFillViewport = true
             setBackgroundColor(resColor(R.color.surface_alt))
@@ -100,7 +117,7 @@ internal class BreedingSection(private val activity: MainActivity) {
 
         if (pairs.isEmpty()) {
             content.addView(TextView(activity).apply {
-                text = "아직 등록된 브리딩 기록이 없습니다"
+                text = "아직 등록된 브리딩 기록이 없어요"
                 textSize = 14f
                 setTextColor(resColor(R.color.text_secondary))
                 gravity = Gravity.CENTER
@@ -136,23 +153,26 @@ internal class BreedingSection(private val activity: MainActivity) {
             bottomMargin = dp(4)
         })
 
-        pairs.sortedWith(compareBy<BreedingPair> { it.sortOrder }.thenBy { it.id }).forEachIndexed { index, pair ->
-            content.addView(pairListCard(pair), LinearLayout.LayoutParams(match, wrap).apply {
+        sortedPairs().forEachIndexed { index, pair ->
+            content.addView(pairListCard(pair, selected = pair.id == selectedId), LinearLayout.LayoutParams(match, wrap).apply {
                 topMargin = dp(if (index == 0) 8 else 8)
             })
         }
         return scrollView
     }
 
-    private fun pairListCard(pair: BreedingPair): View {
+    private fun pairListCard(pair: BreedingPair, selected: Boolean = false): View {
         val card = MaterialCardView(activity).apply {
-            radius = dp(14).toFloat()
+            radius = resources.getDimension(R.dimen.card_corner_radius)
             cardElevation = 0f
-            strokeWidth = dp(1)
-            strokeColor = resColor(R.color.forest_light)
+            // 넓은 화면에서 오른쪽에 열린 기록을 테두리로 표시한다
+            strokeWidth = if (selected) dp(2) else 0
+            strokeColor = resColor(R.color.forest)
             setCardBackgroundColor(resColor(R.color.surface_card))
             setOnClickListener { view ->
+                if (selected) return@setOnClickListener
                 view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                paneScroll.detail = 0
                 detailPairId = pair.id
                 activity.replaceTopContent(createContentView())
             }
@@ -260,14 +280,14 @@ internal class BreedingSection(private val activity: MainActivity) {
                     activity.database.breedingPairDao().update(pair.also { it.sortOrder = newOrder })
                 }
             }.onFailure {
-                activity.showBriefToast("순번을 저장하지 못했습니다")
+                activity.showBriefToast("순번을 저장하지 못했어요")
             }
         }
     }
 
     // ---- 상세 화면 ----
 
-    private fun createDetailView(pair: BreedingPair): View {
+    private fun createDetailView(pair: BreedingPair, showBack: Boolean = true): View {
         val scrollView = ScrollView(activity).apply {
             isFillViewport = true
             setBackgroundColor(resColor(R.color.surface_alt))
@@ -278,16 +298,9 @@ internal class BreedingSection(private val activity: MainActivity) {
         }
         scrollView.addView(content, ViewGroup.LayoutParams(match, wrap))
 
-        content.addView(TextView(activity).apply {
-            text = "← 브리딩"
-            textSize = 14f
-            setTextColor(resColor(R.color.forest))
-            typeface = resources.pretendardBold()
-            setOnClickListener { view ->
-                view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
-                detailPairId = null
-                activity.replaceTopContent(createContentView())
-            }
+        if (showBack) content.addView(activity.backBar("브리딩") {
+            detailPairId = null
+            activity.replaceTopContent(createContentView())
         })
 
         val parentsRow = LinearLayout(activity).apply {
@@ -306,7 +319,7 @@ internal class BreedingSection(private val activity: MainActivity) {
         content.addView(parentsRow)
 
         val matingCard = MaterialCardView(activity).apply {
-            radius = dp(14).toFloat()
+            radius = resources.getDimension(R.dimen.card_corner_radius)
             cardElevation = 0f
             setCardBackgroundColor(resColor(R.color.surface_card))
         }
@@ -377,7 +390,7 @@ internal class BreedingSection(private val activity: MainActivity) {
 
         if (pairClutches.isEmpty()) {
             content.addView(TextView(activity).apply {
-                text = "아직 등록된 클러치가 없습니다"
+                text = "아직 등록된 클러치가 없어요"
                 textSize = 13f
                 setTextColor(resColor(R.color.text_secondary))
                 setPadding(0, dp(8), 0, dp(8))
@@ -436,10 +449,8 @@ internal class BreedingSection(private val activity: MainActivity) {
 
     private fun clutchCard(clutch: Clutch): View {
         val card = MaterialCardView(activity).apply {
-            radius = dp(14).toFloat()
+            radius = resources.getDimension(R.dimen.card_corner_radius)
             cardElevation = 0f
-            strokeWidth = dp(1)
-            strokeColor = resColor(R.color.forest_light)
             setCardBackgroundColor(resColor(R.color.surface_card))
         }
         val column = LinearLayout(activity).apply {
@@ -451,7 +462,7 @@ internal class BreedingSection(private val activity: MainActivity) {
             gravity = Gravity.CENTER_VERTICAL
             addView(TextView(context).apply {
                 text = "${clutch.clutchNumber}차"
-                textSize = 16f
+                textSize = 17f
                 typeface = resources.pretendardBold()
                 setTextColor(resColor(R.color.text_primary))
             }, LinearLayout.LayoutParams(0, wrap, 1f))
@@ -682,11 +693,11 @@ internal class BreedingSection(private val activity: MainActivity) {
                     runCatching {
                         withContext(Dispatchers.IO) { activity.database.breedingPairDao().insert(pair) }
                     }.onSuccess {
-                        activity.showBriefToast("브리딩 기록을 추가했습니다")
+                        activity.showBriefToast("브리딩 기록을 추가했어요")
                         dialog.dismiss()
                     }.onFailure {
                         button.isEnabled = true
-                        activity.showBriefToast("추가하지 못했습니다")
+                        activity.showBriefToast("추가하지 못했어요")
                     }
                 }
             }
@@ -699,7 +710,7 @@ internal class BreedingSection(private val activity: MainActivity) {
     private fun showReptilePicker(title: String, gender: String, onPicked: (Reptile) -> Unit) {
         val candidates = activity.reptiles.filter { it.gender == gender }
         if (candidates.isEmpty()) {
-            activity.showBriefToast("등록된 $gender 개체가 없습니다. 먼저 프로필에서 성별을 ${gender}으로 설정해 주세요")
+            activity.showBriefToast("등록된 $gender 개체가 없어요. 먼저 프로필에서 성별을 ${gender}으로 설정해 주세요")
             return
         }
         val names = candidates.map { "${it.name} · $gender" }.toTypedArray()
@@ -769,11 +780,11 @@ internal class BreedingSection(private val activity: MainActivity) {
                     runCatching {
                         withContext(Dispatchers.IO) { activity.database.clutchDao().insert(clutch) }
                     }.onSuccess {
-                        activity.showBriefToast("클러치를 추가했습니다")
+                        activity.showBriefToast("클러치를 추가했어요")
                         dialog.dismiss()
                     }.onFailure {
                         button.isEnabled = true
-                        activity.showBriefToast("추가하지 못했습니다")
+                        activity.showBriefToast("추가하지 못했어요")
                     }
                 }
             }
@@ -826,12 +837,12 @@ internal class BreedingSection(private val activity: MainActivity) {
                     runCatching {
                         withContext(Dispatchers.IO) { activity.database.hatchlingDao().insert(hatchling) }
                     }.onSuccess {
-                        activity.showBriefToast("해츨링 기록을 추가했습니다")
+                        activity.showBriefToast("해츨링 기록을 추가했어요")
                         dialog.dismiss()
                         if (clutch.ddayEndDate == null) confirmEndDDayAfterHatching(clutch)
                     }.onFailure {
                         button.isEnabled = true
-                        activity.showBriefToast("추가하지 못했습니다")
+                        activity.showBriefToast("추가하지 못했어요")
                     }
                 }
             }
@@ -848,7 +859,7 @@ internal class BreedingSection(private val activity: MainActivity) {
             .setMessage("${clutch.clutchNumber}차 클러치의 디데이도 종료할까요? 오늘 기준으로 멈추고 더 이상 세지 않아요.")
             .setNegativeButton("계속 세기", null)
             .setPositiveButton("종료") { _, _ ->
-                setClutchDDayEnd(clutch, maxOf(LocalDate.now().toEpochDay(), clutch.layingDate), "디데이를 종료했습니다")
+                setClutchDDayEnd(clutch, maxOf(LocalDate.now().toEpochDay(), clutch.layingDate), "디데이를 종료했어요")
             }
             .show()
         matchSystemBarsToActivity(dialog.window)
@@ -861,7 +872,7 @@ internal class BreedingSection(private val activity: MainActivity) {
         val layingDate = LocalDate.ofEpochDay(clutch.layingDate)
         val initial = if (layingDate.isAfter(today)) layingDate else today
         val pickerDialog = DatePickerDialog(activity, { _, year, month, day ->
-            setClutchDDayEnd(clutch, LocalDate.of(year, month + 1, day).toEpochDay(), "디데이를 종료했습니다")
+            setClutchDDayEnd(clutch, LocalDate.of(year, month + 1, day).toEpochDay(), "디데이를 종료했어요")
         }, initial.year, initial.monthValue - 1, initial.dayOfMonth)
         val zone = java.time.ZoneId.systemDefault()
         pickerDialog.datePicker.minDate = layingDate.atStartOfDay(zone).toInstant().toEpochMilli()
@@ -884,7 +895,7 @@ internal class BreedingSection(private val activity: MainActivity) {
             }.onFailure {
                 // 화면에 그려진 객체를 그대로 고쳐서 저장하므로, 실패하면 원래 값으로 되돌려 화면과 DB가 어긋나지 않게 한다.
                 clutch.ddayEndDate = previous
-                activity.showBriefToast("저장하지 못했습니다")
+                activity.showBriefToast("저장하지 못했어요")
             }
         }
     }
@@ -899,7 +910,7 @@ internal class BreedingSection(private val activity: MainActivity) {
                         activity.database.breedingPairDao().update(pair.also { it.matingDate = newDate.toEpochDay() })
                     }
                 }.onFailure {
-                    activity.showBriefToast("수정하지 못했습니다")
+                    activity.showBriefToast("수정하지 못했어요")
                 }
             }
         }, current.year, current.monthValue - 1, current.dayOfMonth)
@@ -920,9 +931,9 @@ internal class BreedingSection(private val activity: MainActivity) {
                     }.onSuccess {
                         detailPairId = null
                         activity.replaceTopContent(createContentView())
-                        activity.showBriefToast("삭제했습니다")
+                        activity.showBriefToast("삭제했어요")
                     }.onFailure {
-                        activity.showBriefToast("삭제하지 못했습니다")
+                        activity.showBriefToast("삭제하지 못했어요")
                     }
                 }
             }
@@ -942,9 +953,9 @@ internal class BreedingSection(private val activity: MainActivity) {
                     runCatching {
                         withContext(Dispatchers.IO) { activity.database.clutchDao().delete(clutch) }
                     }.onSuccess {
-                        activity.showBriefToast("삭제했습니다")
+                        activity.showBriefToast("삭제했어요")
                     }.onFailure {
-                        activity.showBriefToast("삭제하지 못했습니다")
+                        activity.showBriefToast("삭제하지 못했어요")
                     }
                 }
             }
@@ -964,9 +975,9 @@ internal class BreedingSection(private val activity: MainActivity) {
                     runCatching {
                         withContext(Dispatchers.IO) { activity.database.hatchlingDao().delete(hatchling) }
                     }.onSuccess {
-                        activity.showBriefToast("삭제했습니다")
+                        activity.showBriefToast("삭제했어요")
                     }.onFailure {
-                        activity.showBriefToast("삭제하지 못했습니다")
+                        activity.showBriefToast("삭제하지 못했어요")
                     }
                 }
             }
@@ -1063,22 +1074,8 @@ internal class BreedingSection(private val activity: MainActivity) {
     private val match: Int get() = ViewGroup.LayoutParams.MATCH_PARENT
     private val wrap: Int get() = ViewGroup.LayoutParams.WRAP_CONTENT
 
-    private fun sectionHeader(title: String, subtitle: String): View = LinearLayout(activity).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(0, 0, 0, dp(12))
-        addView(TextView(context).apply {
-            text = title
-            textSize = 28f
-            typeface = resources.pretendardBold()
-            setTextColor(resColor(R.color.text_primary))
-        })
-        addView(TextView(context).apply {
-            text = subtitle
-            textSize = 14f
-            setTextColor(resColor(R.color.text_secondary))
-            setPadding(0, dp(4), 0, 0)
-        })
-    }
+    private fun sectionHeader(title: String, subtitle: String): View =
+        activity.largeHeader(title, subtitle, expanded = !activity.isWide)
 
     companion object {
         // Int.MAX_VALUE가 10자리라 9자리까지만 받으면 오버플로가 원천적으로 안 생긴다.

@@ -36,9 +36,16 @@ internal class MemorialSection(private val activity: MainActivity) {
 
     // ---- MainActivity가 호출하는 진입점 ----
 
-    fun leave() = memorialState.leave()
+    /** 넓은 화면 목록·상세 2칸의 스크롤 위치 */
+    private val paneScroll = PaneScrollState()
 
-    fun closeDetail(): Boolean = memorialState.closeDetail()
+    fun leave() {
+        memorialState.leave()
+        paneScroll.reset()
+    }
+
+    /** 넓은 화면은 목록과 상세가 함께 보이므로 뒤로가기로 닫을 상세가 없다. */
+    fun closeDetail(): Boolean = !activity.isWide && memorialState.closeDetail()
 
     fun hasOpenDetail(): Boolean = memorialDetailId != null
 
@@ -51,13 +58,23 @@ internal class MemorialSection(private val activity: MainActivity) {
         val detailId = memorialDetailId
         val detailReptile = detailId?.let { id -> deceasedReptiles().firstOrNull { it.id == id } }
         if (detailId != null && detailReptile == null) memorialDetailId = null
+        val deceased = deceasedReptiles()
+        if (activity.isWide && deceased.isNotEmpty()) {
+            // 넓은 화면: 왼쪽 목록, 오른쪽 선택한 아이(고른 아이가 없으면 첫 번째)
+            val selected = detailReptile ?: deceased.first()
+            return activity.wideListDetailPane(
+                createMemorialListView(selectedId = selected.id) as ScrollView,
+                createMemorialDetailView(selected, showBack = false) as ScrollView,
+                paneScroll
+            )
+        }
         return if (detailReptile != null) createMemorialDetailView(detailReptile) else createMemorialListView()
     }
 
     private fun deceasedReptiles(): List<Reptile> =
         memorialState.deceasedProfiles(activity.allReptiles)
 
-    private fun createMemorialListView(): View {
+    private fun createMemorialListView(selectedId: Long? = null): View {
         val scrollView = ScrollView(activity).apply {
             isFillViewport = true
             setBackgroundColor(resColor(R.color.surface_alt))
@@ -71,7 +88,7 @@ internal class MemorialSection(private val activity: MainActivity) {
         val deceased = deceasedReptiles()
         if (deceased.isEmpty()) {
             content.addView(TextView(activity).apply {
-                text = "아직 추억공간으로 보낸 아이가 없습니다"
+                text = "아직 추억공간으로 보낸 아이가 없어요"
                 textSize = 14f
                 setTextColor(resColor(R.color.text_secondary))
                 gravity = Gravity.CENTER
@@ -80,22 +97,25 @@ internal class MemorialSection(private val activity: MainActivity) {
             return scrollView
         }
         deceased.forEachIndexed { index, reptile ->
-            content.addView(memorialListCard(reptile), LinearLayout.LayoutParams(match, wrap).apply {
+            content.addView(memorialListCard(reptile, selected = reptile.id == selectedId), LinearLayout.LayoutParams(match, wrap).apply {
                 topMargin = dp(if (index == 0) 16 else 12)
             })
         }
         return scrollView
     }
 
-    private fun memorialListCard(reptile: Reptile): View {
+    private fun memorialListCard(reptile: Reptile, selected: Boolean = false): View {
         val card = MaterialCardView(activity).apply {
-            radius = dp(14).toFloat()
+            radius = resources.getDimension(R.dimen.card_corner_radius)
             cardElevation = 0f
-            strokeWidth = dp(1)
-            strokeColor = resColor(R.color.forest_light)
+            // 넓은 화면에서 오른쪽에 열린 아이를 테두리로 표시한다
+            strokeWidth = if (selected) dp(2) else 0
+            strokeColor = resColor(R.color.forest)
             setCardBackgroundColor(resColor(R.color.surface_card))
             setOnClickListener { view ->
+                if (selected) return@setOnClickListener
                 view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                paneScroll.detail = 0
                 memorialDetailId = reptile.id
                 activity.replaceTopContent(createContentView())
             }
@@ -145,7 +165,7 @@ internal class MemorialSection(private val activity: MainActivity) {
         return "함께한 시간 ${together.years}년 ${together.months}개월 · ${LocalDate.ofEpochDay(deathDate).format(memorialDateFormatter)}"
     }
 
-    private fun createMemorialDetailView(reptile: Reptile): View {
+    private fun createMemorialDetailView(reptile: Reptile, showBack: Boolean = true): View {
         val scrollView = ScrollView(activity).apply {
             isFillViewport = true
             setBackgroundColor(resColor(R.color.surface_alt))
@@ -155,16 +175,9 @@ internal class MemorialSection(private val activity: MainActivity) {
             setPadding(dp(24), dp(20), dp(24), dp(24))
         }
         scrollView.addView(content, ViewGroup.LayoutParams(match, wrap))
-        content.addView(TextView(activity).apply {
-            text = "← 추억공간"
-            textSize = 14f
-            setTextColor(resColor(R.color.forest))
-            typeface = resources.pretendardBold()
-            setOnClickListener { view ->
-                view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
-                memorialDetailId = null
-                activity.replaceTopContent(createContentView())
-            }
+        if (showBack) content.addView(activity.backBar("추억공간") {
+            memorialDetailId = null
+            activity.replaceTopContent(createContentView())
         })
         content.addView(ImageView(activity).apply {
             background = activity.getDrawable(R.drawable.bg_photo_placeholder)
@@ -197,7 +210,7 @@ internal class MemorialSection(private val activity: MainActivity) {
         }, LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(4) })
 
         val infoCard = MaterialCardView(activity).apply {
-            radius = dp(14).toFloat()
+            radius = resources.getDimension(R.dimen.card_corner_radius)
             cardElevation = 0f
             setCardBackgroundColor(resColor(R.color.surface_card))
         }
@@ -231,7 +244,7 @@ internal class MemorialSection(private val activity: MainActivity) {
 
         if (!reptile.memorialNote.isNullOrBlank()) {
             val noteCard = MaterialCardView(activity).apply {
-                radius = dp(14).toFloat()
+                radius = resources.getDimension(R.dimen.card_corner_radius)
                 cardElevation = 0f
                 setCardBackgroundColor(resColor(R.color.surface_card))
             }
@@ -241,7 +254,7 @@ internal class MemorialSection(private val activity: MainActivity) {
             }
             noteColumn.addView(TextView(activity).apply {
                 text = "추억 메모"
-                textSize = 15f
+                textSize = 17f
                 typeface = resources.pretendardBold()
                 setTextColor(resColor(R.color.forest))
             })
@@ -316,9 +329,9 @@ internal class MemorialSection(private val activity: MainActivity) {
                         // deleted profile until some unrelated write later nudges the observer.
                         activity.allReptiles = activity.allReptiles.filterNot { it.id == reptile.id }
                         activity.replaceTopContent(createContentView())
-                        activity.showBriefToast("삭제했습니다")
+                        activity.showBriefToast("삭제했어요")
                     }.onFailure {
-                        activity.showBriefToast("삭제하지 못했습니다")
+                        activity.showBriefToast("삭제하지 못했어요")
                     }
                 }
             }
@@ -329,7 +342,7 @@ internal class MemorialSection(private val activity: MainActivity) {
 
     private fun memorialAlbumPreview(reptile: Reptile, albumPhotos: List<MemorialPhoto>): View {
         val card = MaterialCardView(activity).apply {
-            radius = dp(14).toFloat()
+            radius = resources.getDimension(R.dimen.card_corner_radius)
             cardElevation = 0f
             setCardBackgroundColor(resColor(R.color.surface_card))
         }
@@ -339,7 +352,7 @@ internal class MemorialSection(private val activity: MainActivity) {
         }
         column.addView(TextView(activity).apply {
             text = if (albumPhotos.isEmpty()) "추억 앨범" else "추억 앨범 · ${albumPhotos.size}장"
-            textSize = 15f
+            textSize = 17f
             typeface = resources.pretendardBold()
             setTextColor(resColor(R.color.forest))
         })
@@ -387,20 +400,6 @@ internal class MemorialSection(private val activity: MainActivity) {
     private val match: Int get() = ViewGroup.LayoutParams.MATCH_PARENT
     private val wrap: Int get() = ViewGroup.LayoutParams.WRAP_CONTENT
 
-    private fun sectionHeader(title: String, subtitle: String): View = LinearLayout(activity).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(0, 0, 0, dp(12))
-        addView(TextView(context).apply {
-            text = title
-            textSize = 28f
-            typeface = resources.pretendardBold()
-            setTextColor(resColor(R.color.text_primary))
-        })
-        addView(TextView(context).apply {
-            text = subtitle
-            textSize = 14f
-            setTextColor(resColor(R.color.text_secondary))
-            setPadding(0, dp(4), 0, 0)
-        })
-    }
+    private fun sectionHeader(title: String, subtitle: String): View =
+        activity.largeHeader(title, subtitle, expanded = !activity.isWide)
 }

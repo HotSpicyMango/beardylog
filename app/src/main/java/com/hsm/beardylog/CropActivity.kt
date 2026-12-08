@@ -49,7 +49,7 @@ class CropActivity : AppBaseActivity() {
                 runCatching { SquareCropView.decode(this@CropActivity, Uri.parse(uriValue)) }.getOrNull()
             }
             if (bitmap == null) {
-                showBriefToast("사진을 불러오지 못했습니다")
+                showBriefToast("사진을 불러오지 못했어요")
                 finish()
                 return@launch
             }
@@ -64,7 +64,7 @@ class CropActivity : AppBaseActivity() {
         }
         MaterialAlertDialogBuilder(this)
             .setTitle("사진 자르기 취소")
-            .setMessage("완료하지 않은 사진 편집이 있습니다. 나가시겠습니까?")
+            .setMessage("완료하지 않은 사진 편집이 있어요. 나갈까요?")
             .setNegativeButton("계속 편집", null)
             .setPositiveButton("나가기") { _, _ -> finish() }
             .show()
@@ -80,7 +80,7 @@ class CropActivity : AppBaseActivity() {
             runCatching {
                 withContext(Dispatchers.IO) {
                     val photoDirectory = File(filesDir, PhotoStore.PROFILE_DIRECTORY).apply { mkdirs() }
-                    check(photoDirectory.isDirectory) { "프로필 사진을 저장할 공간을 만들지 못했습니다" }
+                    check(photoDirectory.isDirectory) { "프로필 사진을 저장할 공간을 만들지 못했어요" }
                     File(photoDirectory, "profile_${System.currentTimeMillis()}.jpg").also { output ->
                         FileOutputStream(output).use { stream ->
                             cropped.compress(Bitmap.CompressFormat.JPEG, 92, stream)
@@ -96,7 +96,7 @@ class CropActivity : AppBaseActivity() {
                 cropped.recycle()
                 binding.saveCropButton.isEnabled = true
                 binding.saveCropButton.rejectHaptic()
-                showBriefToast("사진을 저장하지 못했습니다")
+                showBriefToast("사진을 저장하지 못했어요")
             }
         }
     }

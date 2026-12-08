@@ -20,7 +20,7 @@ class WeightRecordAdapter(
     private val dateFormatter: DateTimeFormatter,
     private val formatGrams: (Float) -> String,
     private val onRowClick: (WeightRecord) -> Unit,
-    private val onDeleteClick: (WeightRecord) -> Unit,
+    private val onRowLongClick: (WeightRecord) -> Unit,
 ) : ListAdapter<WeightRecordAdapter.Row, WeightRecordAdapter.RowViewHolder>(DIFF_CALLBACK) {
 
     /** 각 행의 표시 내용은 자기 자신뿐 아니라 바로 이전(더 오래된) 기록에도 의존하므로,
@@ -45,7 +45,7 @@ class WeightRecordAdapter(
     inner class RowViewHolder(private val binding: ItemWeightRecordBinding) : RecyclerView.ViewHolder(binding.root) {
         fun bind(record: WeightRecord, previous: WeightRecord?) {
             binding.root.contentDescription =
-                "${LocalDate.ofEpochDay(record.recordedAt).format(dateFormatter)}, ${formatGrams(record.grams)}그램, 눌러서 수정"
+                "${LocalDate.ofEpochDay(record.recordedAt).format(dateFormatter)}, ${formatGrams(record.grams)}그램, 눌러서 수정, 길게 눌러서 삭제"
             binding.root.setOnClickListener { view ->
                 view.clickHaptic()
                 onRowClick(record)
@@ -62,9 +62,10 @@ class WeightRecordAdapter(
                 } ?: "첫 기록"
             )
             binding.rowWeight.setWeightNumberText("${formatGrams(record.grams)}g")
-            binding.rowDeleteButton.setOnClickListener { view ->
-                view.clickHaptic()
-                onDeleteClick(record)
+            binding.root.setOnLongClickListener { view ->
+                view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                onRowLongClick(record)
+                true
             }
         }
     }

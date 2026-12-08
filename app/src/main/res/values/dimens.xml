@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 앱 전체 카드 모서리. 설정 화면(One UI 스타일)에 맞춰 모든 카드가 같은 값을 쓴다 -->
+    <dimen name="card_corner_radius">26dp</dimen>
+</resources>

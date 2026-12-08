@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MaterialSwitch 꺼짐 상태 트랙 테두리. 켜짐일 땐 채워진 트랙과 같은 색이라 보이지 않는다 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="?attr/beardyAccent" android:state_checked="true" />
+    <item android:alpha="0.5" android:color="?attr/beardyTextSecondary" />
+</selector>

@@ -38,7 +38,7 @@ class WeightHistoryActivity : AppBaseActivity() {
             dateFormatter = rowDateFormatter,
             formatGrams = ::formatGrams,
             onRowClick = { record -> showRecordSheet(record) },
-            onDeleteClick = { record -> confirmDelete(record) },
+            onRowLongClick = { record -> confirmDelete(record) },
         )
     }
 
@@ -123,7 +123,7 @@ class WeightHistoryActivity : AppBaseActivity() {
         val latest = records.lastOrNull()
         if (latest == null) {
             binding.latestWeight.text = "-- g"
-            binding.latestDate.text = "아직 기록이 없습니다"
+            binding.latestDate.text = "아직 기록이 없어요"
             binding.weightChange.text = "무게를 기록하면 변화를 확인할 수 있어요"
             binding.weightChange.setTextColor(appColor(R.color.text_secondary))
             return
@@ -188,6 +188,11 @@ class WeightHistoryActivity : AppBaseActivity() {
                 }
             }.show()
         }
+        sheetBinding.deleteButton.visibility = if (editing == null) View.GONE else View.VISIBLE
+        sheetBinding.deleteButton.setOnClickListener { view ->
+            view.clickHaptic()
+            editing?.let { record -> confirmDelete(record) { dialog.dismiss() } }
+        }
         sheetBinding.cancelButton.setOnClickListener { view ->
             view.clickHaptic()
             dialog.dismiss()
@@ -201,7 +206,7 @@ class WeightHistoryActivity : AppBaseActivity() {
                     sheetBinding.weightInput.requestFocus()
                     view.rejectHaptic()
                 }
-                selectedDate.isAfter(LocalDate.now()) -> showBriefToast("미래 날짜에는 기록할 수 없습니다")
+                selectedDate.isAfter(LocalDate.now()) -> showBriefToast("미래 날짜에는 기록할 수 없어요")
                 else -> {
                     sheetBinding.weightInputLayout.error = null
                     saveRecord(dialog, sheetBinding, editing, selectedDate, grams)
@@ -240,7 +245,7 @@ class WeightHistoryActivity : AppBaseActivity() {
             if (existing != null && existing.id != editing?.id) {
                 sheetBinding.saveButton.isEnabled = true
                 if (editing != null) {
-                    sheetBinding.weightInputLayout.error = "선택한 날짜에 이미 기록이 있습니다"
+                    sheetBinding.weightInputLayout.error = "선택한 날짜에 이미 기록이 있어요"
                     return@launch
                 }
                 confirmOverwrite(dialog, sheetBinding, existing, grams)
@@ -258,7 +263,7 @@ class WeightHistoryActivity : AppBaseActivity() {
     ) {
         MaterialAlertDialogBuilder(this)
             .setTitle("기존 기록 덮어쓰기")
-            .setMessage("이 날짜에 ${formatGrams(existing.grams)}g 기록이 있습니다. 새 무게로 바꿀까요?".withWeightNumberTypeface(this))
+            .setMessage("이 날짜에 ${formatGrams(existing.grams)}g 기록이 있어요. 새 무게로 바꿀까요?".withWeightNumberTypeface(this))
             .setNegativeButton("취소", null)
             .setPositiveButton("덮어쓰기") { _, _ ->
                 persistRecord(
@@ -289,17 +294,17 @@ class WeightHistoryActivity : AppBaseActivity() {
                 }
             }.onSuccess {
                 binding.root.confirmHaptic()
-                showBriefToast(if (editing == null) "무게를 기록했습니다" else "무게 기록을 수정했습니다")
+                showBriefToast(if (editing == null) "무게를 기록했어요" else "무게 기록을 수정했어요")
                 dialog.dismiss()
             }.onFailure {
                 binding.root.rejectHaptic()
                 sheetBinding.saveButton.isEnabled = true
-                showBriefToast("무게 기록을 저장하지 못했습니다")
+                showBriefToast("무게 기록을 저장하지 못했어요")
             }
         }
     }
 
-    private fun confirmDelete(record: WeightRecord) {
+    private fun confirmDelete(record: WeightRecord, onDeleted: () -> Unit = {}) {
         val dateText = LocalDate.ofEpochDay(record.recordedAt).format(fullDateFormatter)
         MaterialAlertDialogBuilder(this)
             .setTitle("무게 기록 삭제")
@@ -311,10 +316,11 @@ class WeightHistoryActivity : AppBaseActivity() {
                         withContext(Dispatchers.IO) { database.weightRecordDao().delete(record) }
                     }.onSuccess {
                         binding.root.confirmHaptic()
-                        showBriefToast("무게 기록을 삭제했습니다")
+                        onDeleted()
+                        showBriefToast("무게 기록을 삭제했어요")
                     }.onFailure {
                         binding.root.rejectHaptic()
-                        showBriefToast("무게 기록을 삭제하지 못했습니다")
+                        showBriefToast("무게 기록을 삭제하지 못했어요")
                     }
                 }
             }

@@ -126,7 +126,7 @@ class ProfileBackupManager(
         try {
             val json = if (archive != null) {
                 val manifest = archive.getEntry(MANIFEST_ENTRY)
-                    ?: throw InvalidBackupException("백업 파일에 목록이 없습니다")
+                    ?: throw InvalidBackupException("백업 파일에 목록이 없어요")
                 archive.getInputStream(manifest).use { it.readBytes() }.toString(StandardCharsets.UTF_8)
             } else {
                 file.readText(StandardCharsets.UTF_8)
@@ -136,7 +136,7 @@ class ProfileBackupManager(
             } catch (error: InvalidBackupException) {
                 throw error
             } catch (_: Throwable) {
-                throw InvalidBackupException("백업 데이터가 손상되었습니다")
+                throw InvalidBackupException("백업 데이터가 손상됐어요")
             }
             return RestorePreview(
                 createdAt = snapshot.createdAt,
@@ -170,7 +170,7 @@ class ProfileBackupManager(
             val source = profile.entity
             val restoredPhotoUri = profile.photo?.let { photo ->
                 val directory = File(appContext.filesDir, PhotoStore.PROFILE_DIRECTORY).apply { mkdirs() }
-                check(directory.isDirectory) { "프로필 사진 저장 공간을 만들지 못했습니다" }
+                check(directory.isDirectory) { "프로필 사진 저장 공간을 만들지 못했어요" }
                 File(directory, "profile_${source.id}_${System.currentTimeMillis()}.${photo.extension}").also { file ->
                     photo.writeTo(file)
                     restoredPhotoFiles += file
@@ -198,7 +198,7 @@ class ProfileBackupManager(
         val restoredMemorialPhotos = preview.snapshot.memorialPhotos.mapNotNull { photo ->
             val source = photo.photo ?: return@mapNotNull null
             val directory = File(appContext.filesDir, PhotoStore.MEMORIAL_DIRECTORY).apply { mkdirs() }
-            check(directory.isDirectory) { "추억 사진 저장 공간을 만들지 못했습니다" }
+            check(directory.isDirectory) { "추억 사진 저장 공간을 만들지 못했어요" }
             val file = File(directory, "memorial_${photo.reptileId}_${System.currentTimeMillis()}_${photo.id}.${source.extension}").also { file ->
                 source.writeTo(file)
                 restoredMemorialPhotoFiles += file
@@ -435,13 +435,13 @@ class ProfileBackupManager(
     /** [archive]가 있으면 ZIP 백업(사진은 별도 엔트리), null이면 예전 v1 JSON 백업(Base64 인라인). */
     private fun parseSnapshot(json: String, archive: ZipFile?): BackupSnapshot {
         val root = runCatching { JSONObject(json) }
-            .getOrElse { throw InvalidBackupException("백업 파일을 읽을 수 없습니다") }
+            .getOrElse { throw InvalidBackupException("백업 파일을 읽을 수 없어요") }
         val expectedVersion = if (archive != null) ARCHIVE_SCHEMA_VERSION else LEGACY_SCHEMA_VERSION
         if (root.optString("format") != BACKUP_FORMAT || root.optInt("schemaVersion") != expectedVersion) {
             throw InvalidBackupException("지원하지 않는 백업 형식입니다")
         }
         val backupCreatedAt = root.optLong("createdAt", -1L)
-        if (backupCreatedAt <= 0L) throw InvalidBackupException("백업 생성 시간이 올바르지 않습니다")
+        if (backupCreatedAt <= 0L) throw InvalidBackupException("백업 생성 시간이 올바르지 않아요")
 
         val profiles = root.requiredArray("profiles").mapObjects { value ->
             val id = value.requiredPositiveLong("id")
@@ -467,7 +467,7 @@ class ProfileBackupManager(
             )
         }
         val profileIds = profiles.map { it.entity.id }.toSet()
-        if (profileIds.size != profiles.size) throw InvalidBackupException("중복된 프로필이 있습니다")
+        if (profileIds.size != profiles.size) throw InvalidBackupException("중복된 프로필이 있어요")
 
         val weights = root.optionalArray("weightRecords").mapObjects { value ->
             WeightRecord(
@@ -551,10 +551,10 @@ class ProfileBackupManager(
             }
         }
         if (clutches.any { it.pairId !in pairIds }) {
-            throw InvalidBackupException("브리딩 짝과 연결되지 않은 클러치 기록이 있습니다")
+            throw InvalidBackupException("브리딩 짝과 연결되지 않은 클러치 기록이 있어요")
         }
         if (hatchlings.any { it.clutchId !in clutchIds }) {
-            throw InvalidBackupException("클러치와 연결되지 않은 해츨링 기록이 있습니다")
+            throw InvalidBackupException("클러치와 연결되지 않은 해츨링 기록이 있어요")
         }
 
         val memorialPhotos = root.optionalArray("memorialPhotos").mapObjects { value ->
@@ -571,10 +571,10 @@ class ProfileBackupManager(
             schedules.any { it.reptileId !in profileIds } ||
             memorialPhotos.any { it.reptileId !in profileIds }
         ) {
-            throw InvalidBackupException("프로필과 연결되지 않은 기록이 있습니다")
+            throw InvalidBackupException("프로필과 연결되지 않은 기록이 있어요")
         }
         if (logs.any { it.scheduleId !in scheduleIds }) {
-            throw InvalidBackupException("관리 일정과 연결되지 않은 완료 기록이 있습니다")
+            throw InvalidBackupException("관리 일정과 연결되지 않은 완료 기록이 있어요")
         }
 
         val calendarEntries: Map<String, Any> = buildMap {
@@ -607,14 +607,14 @@ class ProfileBackupManager(
         if (archive != null) {
             val name = value.nullableString("photoEntry") ?: return null
             val entry = archive.getEntry(name)
-                ?: throw InvalidBackupException("백업에 없는 $label 를 가리키고 있습니다")
+                ?: throw InvalidBackupException("백업에 없는 $label 를 가리키고 있어요")
             return BackupPhoto.Entry(archive, entry)
         }
         if (!value.has("photo") || value.isNull("photo")) return null
         val photoValue = value.getJSONObject("photo")
         val bytes = runCatching { Base64.decode(photoValue.getString("base64"), Base64.DEFAULT) }
-            .getOrElse { throw InvalidBackupException("$label 데이터가 손상되었습니다") }
-        if (bytes.isEmpty()) throw InvalidBackupException("비어 있는 $label 이 있습니다")
+            .getOrElse { throw InvalidBackupException("$label 데이터가 손상됐어요") }
+        if (bytes.isEmpty()) throw InvalidBackupException("비어 있는 $label 이 있어요")
         return BackupPhoto.Inline(photoValue.optString("mimeType", "image/jpeg"), bytes)
     }
 
@@ -717,7 +717,7 @@ class ProfileBackupManager(
         val error = runCatching { JSONObject(String(body, StandardCharsets.UTF_8)).optJSONObject("error") }.getOrNull()
         val reason = error?.optJSONArray("errors")?.optJSONObject(0)?.optString("reason")
         if (reason == "storageQuotaExceeded") {
-            return "Google 계정 저장공간이 부족해 백업하지 못했습니다. 저장공간을 정리한 뒤 다시 시도하세요 (기존 백업은 그대로 남아 있습니다)"
+            return "Google 계정 저장공간이 부족해 백업하지 못했어요. 저장공간을 정리한 뒤 다시 시도해 주세요 (기존 백업은 그대로 남아 있어요)"
         }
         return error?.optString("message").takeUnless { it.isNullOrBlank() } ?: "Google Drive 요청 실패 ($responseCode)"
     }
@@ -770,17 +770,17 @@ class ProfileBackupManager(
         if (!has(name) || isNull(name)) null else getString(name)
 
     private fun JSONObject.requiredPositiveLong(name: String): Long = getLong(name).also { value ->
-        if (value <= 0L) throw InvalidBackupException("올바르지 않은 $name 값이 있습니다")
+        if (value <= 0L) throw InvalidBackupException("올바르지 않은 $name 값이 있어요")
     }
 
     private fun JSONObject.requiredArray(name: String): JSONArray =
-        optJSONArray(name) ?: throw InvalidBackupException("$name 데이터가 없습니다")
+        optJSONArray(name) ?: throw InvalidBackupException("$name 데이터가 없어요")
 
     private fun JSONObject.optionalArray(name: String): JSONArray = optJSONArray(name) ?: JSONArray()
 
     private inline fun <T> JSONArray.mapObjects(transform: (JSONObject) -> T): List<T> =
         (0 until length()).map { index ->
-            val value = optJSONObject(index) ?: throw InvalidBackupException("백업 항목 형식이 올바르지 않습니다")
+            val value = optJSONObject(index) ?: throw InvalidBackupException("백업 항목 형식이 올바르지 않아요")
             transform(value)
         }
 
@@ -836,8 +836,8 @@ class ProfileBackupManager(
         }
     }
 
-    class NoBackupFoundException : Exception("Google Drive에 저장된 백업이 없습니다")
-    class NoProfilesToBackupException : Exception("백업할 프로필이 없습니다. 재설치했다면 먼저 복원하세요")
+    class NoBackupFoundException : Exception("Google Drive에 저장된 백업이 없어요")
+    class NoProfilesToBackupException : Exception("백업할 프로필이 없어요. 재설치했다면 먼저 복원해 주세요")
     class InvalidBackupException(message: String) : Exception(message)
     class DriveBackupException(message: String) : Exception(message)
 

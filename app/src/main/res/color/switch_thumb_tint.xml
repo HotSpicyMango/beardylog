@@ -1,4 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MaterialSwitch 손잡이: 켜짐은 카드색(강조색 트랙 위에서 잘 보이게), 꺼짐은 흐린 글자색 -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:color="?attr/beardyAccent" android:state_checked="true" />
-    <item android:color="?attr/beardySurface" />
+    <item android:color="?attr/beardySurface" android:state_checked="true" />
+    <item android:color="?attr/beardyTextSecondary" />
 </selector>

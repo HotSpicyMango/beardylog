@@ -125,28 +125,41 @@ internal class CalendarSection(private val activity: MainActivity) {
             else -> 20
         }
         val alignedContentMargin = dp(20 - calendarSidePaddingDp)
-        val scrollView = ScrollView(activity).apply {
-            isFillViewport = true
-            setBackgroundColor(resColor(R.color.surface_alt))
-            post { scrollTo(0, calendarScrollY) }
-        }
-        val content = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(calendarSidePaddingDp), dp(20), dp(calendarSidePaddingDp), dp(24))
-        }
         loadKoreanHolidays(currentCalendarMonth)
         fetchKoreanHolidaysIfNeeded(currentCalendarMonth)
         calendarMonthEntries = calendarEntryStore.monthEntries(currentCalendarMonth, CalendarEntryStore.CHECKLIST_LABELS)
-        scrollView.addView(content, ViewGroup.LayoutParams(match, wrap))
-        // 넓은 화면: 왼쪽 칸에 달력, 오른쪽 칸에 요약·메모
         val wide = activity.isWide
-        val monthColumn = if (wide) LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL } else content
-        val previewColumn = if (wide) LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL } else content
+        val side = dp(calendarSidePaddingDp)
+        // 달력 칸 스크롤. 좁은 화면에서는 이것 하나가 화면 전체이고, 위치는 calendarScrollY로 기억한다
+        val monthScroll = calendarScrollView().apply { restoreScrollY(calendarScrollY) }
+        val monthColumn = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(side, dp(20), if (wide) 0 else side, dp(24))
+        }
+        monthScroll.addView(monthColumn, ViewGroup.LayoutParams(match, wrap))
+        calendarMonthScroll = monthScroll
+        val previewColumn: LinearLayout
+        val root: View
         if (wide) {
-            scrollView.setTag(R.id.wide_two_pane, true)
-            content.orientation = LinearLayout.HORIZONTAL
-            content.addView(monthColumn, LinearLayout.LayoutParams(0, wrap, 1.2f))
-            content.addView(previewColumn, LinearLayout.LayoutParams(0, wrap, 1f).apply { leftMargin = dp(28) })
+            // 넓은 화면: 왼쪽 달력과 오른쪽 요약·메모가 각자 따로 스크롤된다
+            previewColumn = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(20), side, dp(24))
+            }
+            val previewScroll = calendarScrollView().apply {
+                addView(previewColumn, ViewGroup.LayoutParams(match, wrap))
+            }
+            calendarPreviewScroll = previewScroll
+            root = LinearLayout(activity).apply {
+                setBackgroundColor(resColor(R.color.surface_alt))
+                setTag(R.id.wide_two_pane, true)
+                addView(monthScroll, LinearLayout.LayoutParams(0, match, 1.2f))
+                addView(previewScroll, LinearLayout.LayoutParams(0, match, 1f).apply { leftMargin = dp(28) })
+            }
+        } else {
+            previewColumn = monthColumn
+            calendarPreviewScroll = null
+            root = monthScroll
         }
         monthColumn.addView(calendarMonthHeader(), LinearLayout.LayoutParams(match, wrap).apply {
             leftMargin = alignedContentMargin
@@ -167,7 +180,16 @@ internal class CalendarSection(private val activity: MainActivity) {
             leftMargin = alignedContentMargin
             rightMargin = alignedContentMargin
         })
-        return scrollView
+        return root
+    }
+
+    /** 달력 월 화면의 스크롤 칸. 넓은 화면에서는 왼쪽(달력)과 오른쪽(요약·메모) 두 개가 생긴다. */
+    private var calendarMonthScroll: ScrollView? = null
+    private var calendarPreviewScroll: ScrollView? = null
+
+    private fun calendarScrollView(): ScrollView = ScrollView(activity).apply {
+        isFillViewport = true
+        setBackgroundColor(resColor(R.color.surface_alt))
     }
 
     private fun calendarMonthHeader(): View = LinearLayout(activity).apply {
@@ -263,7 +285,8 @@ internal class CalendarSection(private val activity: MainActivity) {
         fetchKoreanHolidaysIfNeeded(currentCalendarMonth)
         calendarMonthTitleText?.text = currentCalendarMonth.format(DateTimeFormatter.ofPattern("yyyy년 M월"))
         updateCalendarPreviewTexts()
-        (activity.currentTopContent as? ScrollView)?.scrollTo(0, 0)
+        calendarMonthScroll?.scrollTo(0, 0)
+        calendarPreviewScroll?.scrollTo(0, 0)
 
         val renderGeneration = ++calendarMonthRenderGeneration
         val gridHost = calendarMonthGridHost ?: run {
@@ -281,11 +304,9 @@ internal class CalendarSection(private val activity: MainActivity) {
 
     private fun calendarMonthGrid(): View = MaterialCardView(activity).apply {
         calendarDateCells.clear()
-        radius = dp(14).toFloat()
+        radius = resources.getDimension(R.dimen.card_corner_radius)
         cardElevation = 0f
         setCardBackgroundColor(resColor(R.color.surface_card))
-        strokeColor = resColor(R.color.forest_light)
-        strokeWidth = dp(1)
         layoutParams = LinearLayout.LayoutParams(match, wrap)
         addView(android.widget.GridLayout(context).apply {
             columnCount = 7
@@ -487,7 +508,7 @@ internal class CalendarSection(private val activity: MainActivity) {
         addView(TextView(context).apply {
             text = selectedDate
                 ?.let { calendarTextValue(it, "memo").trim().takeIf(String::isNotBlank) }
-                ?: "메모가 없습니다"
+                ?: "메모가 없어요"
             textSize = 14f
             setTextColor(resColor(R.color.text_secondary))
             setPadding(0, dp(10), 0, 0)
@@ -506,7 +527,7 @@ internal class CalendarSection(private val activity: MainActivity) {
         updateCalendarMemoHolidayText(selectedDate)
         calendarMemoBodyText?.text = selectedDate
             ?.let { calendarTextValue(it, "memo").trim().takeIf(String::isNotBlank) }
-            ?: "메모가 없습니다"
+            ?: "메모가 없어요"
         updateCalendarTodayButton()
     }
 
@@ -518,7 +539,7 @@ internal class CalendarSection(private val activity: MainActivity) {
         }
         val items = calendarSummaryItems(selectedDate)
         if (items.isEmpty()) {
-            container.addView(calendarSummaryMessage("기록이 없습니다"))
+            container.addView(calendarSummaryMessage("기록이 없어요"))
             return
         }
         items.forEachIndexed { index, item ->
@@ -702,7 +723,7 @@ internal class CalendarSection(private val activity: MainActivity) {
     }
 
     private fun openCalendarDetail(date: LocalDate) {
-        calendarState.openDetail(date, (activity.currentTopContent as? ScrollView)?.scrollY ?: calendarScrollY)
+        calendarState.openDetail(date, calendarMonthScroll?.scrollY ?: calendarScrollY)
         activity.replaceTopContent(createCalendarDayContentView(date))
     }
 
@@ -720,7 +741,7 @@ internal class CalendarSection(private val activity: MainActivity) {
         }
         val dialog = MaterialAlertDialogBuilder(activity)
             .setTitle("변경 사항 저장")
-            .setMessage("저장하지 않은 변경 사항이 있습니다. 저장할까요?")
+            .setMessage("저장하지 않은 변경 사항이 있어요. 저장할까요?")
             .setPositiveButton("저장") { _, _ ->
                 saveCalendarDetail(date, taskChecks, hospitalInput, medicineInput, memoInput)
                 returnToCalendarFromDetail(date, resetScroll = false)
@@ -767,7 +788,7 @@ internal class CalendarSection(private val activity: MainActivity) {
             .setPositiveButton("전체 삭제") { _, _ ->
                 calendarEntryStore.deleteDate(date, CalendarEntryStore.CHECKLIST_LABELS)
                 returnToCalendarFromDetail(date, resetScroll = false)
-                showCalendarFeedback("기록을 삭제했습니다")
+                showCalendarFeedback("기록을 삭제했어요")
             }
             .setNegativeButton("취소", null)
             .show()
@@ -783,7 +804,7 @@ internal class CalendarSection(private val activity: MainActivity) {
         activity.replaceTopContent(createCalendarContentView())
     }
 
-    private fun showCalendarSavedSnackbar() = showCalendarFeedback("저장되었습니다")
+    private fun showCalendarSavedSnackbar() = showCalendarFeedback("저장했어요")
 
     private fun showCalendarFeedback(message: String) {
         activity.binding.root.post {

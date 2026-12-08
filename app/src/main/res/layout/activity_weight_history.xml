@@ -36,10 +36,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 app:cardBackgroundColor="?attr/beardySurface"
-                app:cardCornerRadius="16dp"
-                app:cardElevation="0dp"
-                app:strokeColor="?attr/beardyAccentContainer"
-                app:strokeWidth="1dp">
+                app:cardCornerRadius="@dimen/card_corner_radius"
+                app:cardElevation="0dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -89,7 +87,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 app:cardBackgroundColor="?attr/beardySurface"
-                app:cardCornerRadius="16dp"
+                app:cardCornerRadius="@dimen/card_corner_radius"
                 app:cardElevation="0dp">
 
                 <LinearLayout
@@ -192,10 +190,8 @@
                 android:layout_height="250dp"
                 android:layout_marginTop="8dp"
                 app:cardBackgroundColor="?attr/beardySurface"
-                app:cardCornerRadius="16dp"
-                app:cardElevation="0dp"
-                app:strokeColor="?attr/beardyAccentContainer"
-                app:strokeWidth="1dp">
+                app:cardCornerRadius="@dimen/card_corner_radius"
+                app:cardElevation="0dp">
 
                 <FrameLayout
                     android:layout_width="match_parent"
@@ -215,7 +211,7 @@
                             android:paddingTop="18dp"
                             android:paddingBottom="18dp" />
 
-                        <HorizontalScrollView
+                        <com.hsm.beardylog.ui.HorizontalDragScrollView
                             android:id="@+id/chartScroll"
                             android:layout_width="0dp"
                             android:layout_height="match_parent"
@@ -231,7 +227,7 @@
                                 android:paddingTop="18dp"
                                 android:paddingEnd="18dp"
                                 android:paddingBottom="18dp" />
-                        </HorizontalScrollView>
+                        </com.hsm.beardylog.ui.HorizontalDragScrollView>
                     </LinearLayout>
 
                     <TextView
@@ -239,7 +235,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:gravity="center"
-                        android:text="이 기간에는 기록이 없습니다"
+                        android:text="이 기간에는 기록이 없어요"
                         android:textColor="?attr/beardyTextSecondary"
                         android:textSize="14sp"
                         android:visibility="gone" />
@@ -262,7 +258,7 @@
                 android:gravity="center"
                 android:paddingTop="36dp"
                 android:paddingBottom="36dp"
-                android:text="아직 무게 기록이 없습니다\n첫 무게를 기록해 보세요"
+                android:text="아직 무게 기록이 없어요\n첫 무게를 기록해 보세요"
                 android:textAlignment="center"
                 android:textColor="?attr/beardyTextSecondary"
                 android:textSize="14sp"

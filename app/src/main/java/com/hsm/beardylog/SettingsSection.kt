@@ -2,6 +2,7 @@ package com.hsm.beardylog
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -9,10 +10,16 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInfo
 import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Path
+import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
+import android.widget.ImageView
+import com.google.android.material.card.MaterialCardView
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -21,9 +28,8 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -31,6 +37,7 @@ import androidx.activity.result.ActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.doOnPreDraw
 import androidx.lifecycle.lifecycleScope
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
@@ -42,7 +49,7 @@ import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.noties.markwon.Markwon
 import com.bumptech.glide.Glide
-import com.google.android.material.switchmaterial.SwitchMaterial
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.hsm.beardylog.data.GitHubUpdateChecker
 import com.hsm.beardylog.data.ProfileBackupManager
 import com.hsm.beardylog.data.WeightChartPeriod
@@ -58,6 +65,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.hypot
 
 /**
  * MainActivity의 "설정" 섹션(테마/홈/프로필 설정 + Google Drive 백업·복원 + 앱 업데이트 체크 + 앱 정보) 전용
@@ -130,7 +138,7 @@ internal class SettingsSection(private val activity: MainActivity) {
         val action = pendingDriveAction ?: return
         val data = result.data
         if (result.resultCode != android.app.Activity.RESULT_OK || data == null) {
-            finishDriveAction("Google Drive 연결을 취소했습니다")
+            finishDriveAction("Google Drive 연결을 취소했어요")
             return
         }
         try {
@@ -138,7 +146,7 @@ internal class SettingsSection(private val activity: MainActivity) {
                 .getAuthorizationResultFromIntent(data)
             val accessToken = authorizationResult.accessToken
             if (accessToken == null) {
-                failDriveAction(IllegalStateException("Google Drive 접근 토큰을 받지 못했습니다"))
+                failDriveAction(IllegalStateException("Google Drive 접근 토큰을 받지 못했어요"))
                 return
             }
             runDriveAction(action, accessToken)
@@ -148,31 +156,37 @@ internal class SettingsSection(private val activity: MainActivity) {
     }
 
     /** 설정 메뉴에서 들어가는 하위 화면. 좁은 화면에서는 null이면 메뉴 목록을 보여준다. */
-    private enum class SettingsPage(val title: String, val summary: String) {
-        GENERAL("일반", "프로필 자동 선택, 홈 그래프 기간"),
-        THEME("테마", "화면 모드, 앱 테마색"),
-        NOTIFICATION("알림", "일정, 식단, 부화 알림"),
-        BACKUP("백업 및 복원", "Google Drive 백업과 복원"),
-        UPDATE("업데이트", "자동 확인, 베타 채널"),
-        APP_INFO("앱 정보", "버전, 제작")
+    private enum class SettingsPage(val title: String, val summary: String, val iconRes: Int) {
+        GENERAL("일반", "프로필 자동 선택, 홈 그래프 기간", R.drawable.ic_settings),
+        THEME("테마", "화면 모드, 앱 테마색", R.drawable.ic_settings_theme),
+        NOTIFICATION("알림", "일정, 식단, 부화 알림", R.drawable.ic_settings_notification),
+        BACKUP("백업 및 복원", "Google Drive 백업과 복원", R.drawable.ic_settings_backup),
+        UPDATE("업데이트", "자동 확인, 베타 채널", R.drawable.ic_settings_update),
+        APP_INFO("앱 정보", "버전, 제작", R.drawable.ic_settings_info)
     }
 
     private var openPage: SettingsPage? = null
 
     fun save(outState: Bundle) {
         openPage?.let { outState.putString(KEY_SETTINGS_PAGE, it.name) }
+        outState.putInt(KEY_SETTINGS_MENU_SCROLL_Y, menuScrollY)
     }
 
     /** 테마 변경은 recreate()를 거치므로, 보던 하위 화면으로 돌아오려면 상태를 저장해 두어야 한다. */
     fun restore(savedInstanceState: Bundle?) {
         openPage = savedInstanceState?.getString(KEY_SETTINGS_PAGE)
             ?.let { name -> runCatching { SettingsPage.valueOf(name) }.getOrNull() }
+        menuScrollY = savedInstanceState?.getInt(KEY_SETTINGS_MENU_SCROLL_Y, 0) ?: 0
     }
 
     fun leave() {
         openPage = null
         activity.settingsScrollY = 0
+        menuScrollY = 0
     }
+
+    /** 넓은 화면 왼쪽 메뉴 칸의 스크롤 위치 */
+    private var menuScrollY = 0
 
     /** 넓은 화면은 메뉴와 하위 화면이 함께 보이므로 뒤로가기로 닫을 하위 화면이 없다. */
     fun closeDetail(): Boolean {
@@ -252,60 +266,68 @@ internal class SettingsSection(private val activity: MainActivity) {
     }
 
     fun createContentView(): View {
-        val scrollView = ScrollView(activity).apply {
-            isFillViewport = true
-            setBackgroundColor(resColor(R.color.surface_alt))
-            setOnScrollChangeListener { _, _, scrollY, _, _ -> activity.settingsScrollY = scrollY }
-            val initialScrollY = activity.settingsScrollY
-            post { scrollTo(0, initialScrollY) }
-        }
+        if (activity.isWide) return createWideContentView()
+        val scrollView = settingsScrollView(activity.settingsScrollY) { activity.settingsScrollY = it }
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(20), dp(20), dp(24))
         }
         scrollView.addView(content, ViewGroup.LayoutParams(match, wrap))
-        if (activity.isWide) {
-            // 넓은 화면: 왼쪽 칸에 메뉴, 오른쪽 칸에 선택한 하위 화면
-            val page = openPage ?: SettingsPage.GENERAL
-            scrollView.setTag(R.id.wide_two_pane, true)
-            // 두 헤더를 한 줄에 두어, 한쪽 설명이 두 줄로 넘어가도 아래 카드들의 윗선이 맞게 한다
-            content.addView(LinearLayout(activity).apply {
-                addView(settingsHeader(), LinearLayout.LayoutParams(0, wrap, 1f))
-                addView(settingsHeader(page.title, page.summary),
-                    LinearLayout.LayoutParams(0, wrap, 1.4f).apply { leftMargin = dp(28) })
-            })
-            content.addView(LinearLayout(activity).apply {
-                addView(settingsMenuCard(selected = page), LinearLayout.LayoutParams(0, wrap, 1f))
-                addView(LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addPageContent(page, showBack = false, showHeader = false)
-                }, LinearLayout.LayoutParams(0, wrap, 1.4f).apply { leftMargin = dp(28) })
-            })
+        val page = openPage
+        if (page == null) {
+            content.addView(settingsHeader())
+            content.addView(settingsMenuCard(selected = null))
         } else {
-            val page = openPage
-            if (page == null) {
-                content.addView(settingsHeader())
-                content.addView(settingsMenuCard(selected = null))
-            } else {
-                content.addPageContent(page, showBack = true)
-            }
+            content.addPageContent(page, showBack = true)
         }
         return scrollView
     }
 
+    /** 넓은 화면: 위에 고정된 헤더 줄, 아래 왼쪽 메뉴와 오른쪽 하위 화면이 각자 따로 스크롤된다. */
+    private fun createWideContentView(): View {
+        val page = openPage ?: SettingsPage.GENERAL
+        return LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(resColor(R.color.surface_alt))
+            setTag(R.id.wide_two_pane, true)
+            setPadding(dp(20), dp(20), dp(20), 0)
+            // 두 헤더를 한 줄에 두어, 한쪽 설명이 두 줄로 넘어가도 아래 카드들의 윗선이 맞게 한다
+            addView(LinearLayout(context).apply {
+                addView(settingsHeader(), LinearLayout.LayoutParams(0, wrap, 1f))
+                addView(settingsHeader(page.title, page.summary),
+                    LinearLayout.LayoutParams(0, wrap, 1.4f).apply { leftMargin = dp(28) })
+            })
+            addView(LinearLayout(context).apply {
+                addView(paneScroll(menuScrollY, { menuScrollY = it }) { addView(settingsMenuCard(selected = page)) },
+                    LinearLayout.LayoutParams(0, match, 1f))
+                // 두 칸의 위치를 각각 기억해, 메뉴를 고르거나 테마를 바꿔 다시 그려도 보던 곳에 머문다
+                addView(paneScroll(activity.settingsScrollY, { activity.settingsScrollY = it }) { addPageContent(page, showBack = false, showHeader = false) },
+                    LinearLayout.LayoutParams(0, match, 1.4f).apply { leftMargin = dp(28) })
+            }, LinearLayout.LayoutParams(match, 0, 1f))
+        }
+    }
+
+    private fun paneScroll(scrollY: Int, onScroll: (Int) -> Unit, content: LinearLayout.() -> Unit): ScrollView =
+        settingsScrollView(scrollY, onScroll).apply {
+            clipToPadding = false
+            isVerticalScrollBarEnabled = false
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, 0, 0, dp(24))
+                content()
+            }, ViewGroup.LayoutParams(match, wrap))
+        }
+
+    private fun settingsScrollView(scrollY: Int, onScroll: (Int) -> Unit): ScrollView = ScrollView(activity).apply {
+        isFillViewport = true
+        setBackgroundColor(resColor(R.color.surface_alt))
+        setOnScrollChangeListener { _, _, y, _, _ -> onScroll(y) }
+        restoreScrollY(scrollY)
+    }
+
     private fun LinearLayout.addPageContent(page: SettingsPage, showBack: Boolean, showHeader: Boolean = true) {
         if (showBack) {
-            addView(TextView(context).apply {
-                text = "← 설정"
-                textSize = 14f
-                setTextColor(resColor(R.color.forest))
-                typeface = resources.pretendardBold()
-                setPadding(0, 0, 0, dp(12))
-                setOnClickListener { view ->
-                    view.clickHaptic()
-                    closeDetail()
-                }
-            })
+            addView(activity.backBar("설정") { closeDetail() })
         }
         if (showHeader) addView(settingsHeader(page.title, page.summary))
         when (page) {
@@ -325,7 +347,8 @@ internal class SettingsSection(private val activity: MainActivity) {
 
     private fun settingsMenuCard(selected: SettingsPage?): View = settingsCard(verticalPaddingDp = 6) {
         SettingsPage.entries.forEachIndexed { index, page ->
-            if (index > 0) addAppInfoDivider(marginDp = 0)
+            // 구분선은 아이콘(40dp)+간격(16dp)만큼 들여 글자 시작선에 맞춘다
+            if (index > 0) addAppInfoDivider(marginDp = 0, startInsetDp = 56 + if (activity.isWide) 12 else 0)
             addView(settingsMenuRow(page, page == selected))
         }
     }
@@ -333,7 +356,7 @@ internal class SettingsSection(private val activity: MainActivity) {
     private fun settingsMenuRow(page: SettingsPage, selected: Boolean): View = LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = dp(64)
+        minimumHeight = dp(72)
         // 넓은 화면은 선택 강조 배경이 글자에 붙지 않도록 좌우 여백을 준다
         val sidePadding = if (activity.isWide) dp(12) else 0
         setPadding(sidePadding, dp(10), sidePadding, dp(10))
@@ -350,26 +373,33 @@ internal class SettingsSection(private val activity: MainActivity) {
                 setBackgroundResource(selectableBackground.resourceId)
             }
         }
+        // One UI 설정 목록처럼 왼쪽에 둥근 아이콘을 두고, 오른쪽 화살표는 없앤다
+        addView(ImageView(context).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            setImageResource(page.iconRes)
+            imageTintList = ColorStateList.valueOf(resColor(R.color.forest))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                // 선택 행 배경이 forest_light라 아이콘 원은 카드색으로 바꿔 묻히지 않게 한다
+                setColor(resColor(if (selected) R.color.surface_card else R.color.forest_light))
+            }
+            setPadding(dp(9), dp(9), dp(9), dp(9))
+        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { rightMargin = dp(16) })
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(TextView(context).apply {
                 text = page.title
-                textSize = 16f
-                typeface = resources.pretendardBold()
+                textSize = 17f
+                typeface = if (selected) resources.pretendardBold() else resources.getFont(R.font.pretendard)
                 setTextColor(resColor(if (selected) R.color.forest else R.color.text_primary))
             })
             addView(TextView(context).apply {
                 text = page.summary
                 textSize = 13f
                 setTextColor(resColor(R.color.text_secondary))
-                setPadding(0, dp(4), 0, 0)
+                setPadding(0, dp(2), 0, 0)
             })
         }, LinearLayout.LayoutParams(0, wrap, 1f))
-        addView(TextView(context).apply {
-            text = "›"
-            textSize = 20f
-            setTextColor(resColor(R.color.text_secondary))
-        })
         if (selected) contentDescription = "${page.title}, ${page.summary}, 선택됨"
         setOnClickListener { view ->
             if (selected) return@setOnClickListener
@@ -380,37 +410,22 @@ internal class SettingsSection(private val activity: MainActivity) {
 
     private fun settingsHeader(
         title: String = "설정",
-        subtitle: String = "앱 동작, 테마, 알림과 데이터 백업을 관리합니다"
-    ): View = LinearLayout(activity).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(0, 0, 0, dp(12))
-        addView(TextView(context).apply {
-            text = title
-            textSize = 28f
-            typeface = resources.pretendardBold()
-            setTextColor(resColor(R.color.text_primary))
-        })
-        addView(TextView(context).apply {
-            text = subtitle
-            textSize = 14f
-            setTextColor(resColor(R.color.text_secondary))
-            setPadding(0, dp(4), 0, 0)
-        })
-    }
+        subtitle: String = "테마, 알림, 백업"
+    ): View = activity.largeHeader(title, subtitle, expanded = !activity.isWide)
 
-    /** first: 헤더 바로 아래 첫 묶음은 헤더 아래 여백(12dp)이 이미 있어 위 여백을 줄인다. */
+    /** One UI 소제목: 작고 흐린 글씨를 카드 안 글자 시작선에 맞춘다. first: 헤더 바로 아래 첫 묶음은 위 여백을 줄인다. */
     private fun settingsSectionTitle(title: String, first: Boolean = false): View = TextView(activity).apply {
         text = title
-        textSize = 17f
+        textSize = 14f
         typeface = resources.pretendardBold()
-        setTextColor(resColor(R.color.text_primary))
-        setPadding(0, dp(if (first) 4 else 18), 0, dp(10))
+        setTextColor(resColor(R.color.text_secondary))
+        setPadding(dp(20), dp(if (first) 4 else 22), dp(20), dp(8))
     }
 
     private fun themeSettingsCard(): View = settingsCard(verticalPaddingDp = 12) {
         addView(TextView(context).apply {
             text = "화면 모드"
-            textSize = 16f
+            textSize = 17f
             typeface = resources.pretendardBold()
             setTextColor(resColor(R.color.text_primary))
         })
@@ -420,12 +435,12 @@ internal class SettingsSection(private val activity: MainActivity) {
         })
         addView(TextView(context).apply {
             text = "앱 테마색"
-            textSize = 16f
+            textSize = 17f
             typeface = resources.pretendardBold()
             setTextColor(resColor(R.color.text_primary))
         })
         addView(TextView(context).apply {
-            text = "취향에 맞는 색을 선택하세요"
+            text = "앱 전체에 쓰이는 색"
             textSize = 13f
             setTextColor(resColor(R.color.text_secondary))
             setPadding(0, dp(4), 0, dp(8))
@@ -460,13 +475,18 @@ internal class SettingsSection(private val activity: MainActivity) {
             addOnButtonCheckedListener { _, checkedId, isChecked ->
                 if (!isChecked || themeTransitionInProgress) return@addOnButtonCheckedListener
                 val picked = buttons.indexOfFirst { it.id == checkedId }.takeIf { it >= 0 } ?: return@addOnButtonCheckedListener
-                beginThemeTransition()
-                // setDefaultNightMode는 실제로 적용되는 명암(uiMode)이 바뀔 때만 액티비티를 recreate()한다.
-                // 예를 들어 시스템이 이미 다크인데 "시스템"에서 "다크"로 바꾸면 화면상 변화가 없어
-                // recreate가 아예 일어나지 않으므로, themeTransitionInProgress 리셋과 캡처한 비트맵 소비를
-                // 보장하기 위해 여기서 항상 명시적으로 recreate()한다.
-                AppThemePreferences.setNightMode(activity, modes[picked].first)
-                activity.recreate()
+                beginThemeTransition(buttons[picked])
+                val mode = modes[picked].first
+                val nightNow = activity.resources.configuration.isNight()
+                val nightNext = when (mode) {
+                    AppCompatDelegate.MODE_NIGHT_YES -> true
+                    AppCompatDelegate.MODE_NIGHT_NO -> false
+                    else -> Resources.getSystem().configuration.isNight()
+                }
+                AppThemePreferences.setNightMode(activity, mode)
+                // setDefaultNightMode는 실제 명암(uiMode)이 바뀔 때만 스스로 recreate()한다. 그때 또 부르면 두 번 다시 만들어져
+                // 크로스페이드가 끊기고, 명암이 그대로면(예: 시스템 다크 → 다크) recreate가 없어 진행 플래그·비트맵이 남으므로 그 경우만 직접 부른다.
+                if (nightNow == nightNext) activity.recreate()
             }
         }
     }
@@ -504,7 +524,7 @@ internal class SettingsSection(private val activity: MainActivity) {
                 orientation = LinearLayout.VERTICAL
                 addView(TextView(context).apply {
                     text = palette.displayName
-                    textSize = 15f
+                    textSize = 17f
                     typeface = if (selected) resources.pretendardBold() else resources.getFont(R.font.pretendard)
                     setTextColor(resColor(R.color.text_primary))
                 })
@@ -527,17 +547,19 @@ internal class SettingsSection(private val activity: MainActivity) {
             setOnClickListener { view ->
                 if (selected || themeTransitionInProgress) return@setOnClickListener
                 view.selectionHaptic()
-                beginThemeTransition()
+                beginThemeTransition(view)
                 AppThemePreferences.select(context, palette)
                 activity.recreate()
             }
         }
 
-    /** 테마색 전환과 화면 모드(라이트/다크/시스템) 전환 둘 다, 리크리에이트 직전 화면을 찍어뒀다가
-     *  [showPendingThemeTransition]에서 새 테마 위로 크로스페이드시키는 데 쓴다. */
-    private fun beginThemeTransition() {
+    /** 테마색 전환과 화면 모드(라이트/다크/시스템) 전환 둘 다, 리크리에이트 직전 화면과 누른 위치를 기억해 뒀다가
+     *  [showPendingThemeTransition]에서 그 위치부터 새 테마가 원형으로 퍼지게 한다. */
+    private fun beginThemeTransition(origin: View) {
         activity.settingsScrollY = (activity.currentTopContent as? ScrollView)?.scrollY ?: activity.settingsScrollY
         themeTransitionInProgress = true
+        val location = IntArray(2).also(origin::getLocationInWindow)
+        pendingThemeTransitionCenter = PointF(location[0] + origin.width / 2f, location[1] + origin.height / 2f)
         pendingThemeTransitionBitmap?.recycle()
         pendingThemeTransitionBitmap = captureThemeTransitionBitmap()
     }
@@ -563,28 +585,53 @@ internal class SettingsSection(private val activity: MainActivity) {
             bitmap.recycle()
             return
         }
-        val overlay = ImageView(activity).apply {
-            setImageBitmap(bitmap)
-            scaleType = ImageView.ScaleType.FIT_XY
+        val center = pendingThemeTransitionCenter ?: PointF(decorView.width / 2f, decorView.height / 2f)
+        pendingThemeTransitionCenter = null
+        // 이전 화면 캡처를 덮어 두고, 누른 위치에서 커지는 원 안쪽만 뚫어 새 테마가 퍼져 나오게 보인다
+        val hole = Path()
+        var radius = 0f
+        val overlay = object : View(activity) {
+            override fun onDraw(canvas: Canvas) {
+                hole.rewind()
+                hole.addCircle(center.x, center.y, radius, Path.Direction.CW)
+                canvas.clipOutPath(hole)
+                canvas.drawBitmap(bitmap, 0f, 0f, null)
+            }
+        }.apply {
             isClickable = true
             isFocusable = true
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         }
         decorView.addView(overlay, ViewGroup.LayoutParams(match, match))
-        overlay.post {
-            overlay.animate()
-                .alpha(0f)
-                .setDuration(THEME_TRANSITION_DURATION_MS)
-                .setInterpolator(AccelerateDecelerateInterpolator())
-                .setListener(object : AnimatorListenerAdapter() {
+        // 새 화면의 첫 프레임이 그려진 뒤에 시작한다. 바로 시작하면 무거운 onCreate 동안 앞쪽 프레임이 건너뛰어져 뚝 끊겨 보인다.
+        overlay.doOnPreDraw { overlay.post {
+            // 누른 곳에서 가장 먼 모서리까지 닿아야 화면 전체가 덮인다
+            val maxRadius = maxOf(
+                hypot(center.x, center.y),
+                hypot(bitmap.width - center.x, center.y),
+                hypot(center.x, bitmap.height - center.y),
+                hypot(bitmap.width - center.x, bitmap.height - center.y),
+            )
+            ValueAnimator.ofFloat(0f, maxRadius).apply {
+                duration = THEME_TRANSITION_DURATION_MS
+                interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
+                addUpdateListener {
+                    radius = it.animatedValue as Float
+                    overlay.invalidate()
+                }
+                addListener(object : AnimatorListenerAdapter() {
                     override fun onAnimationEnd(animation: Animator) {
                         decorView.removeView(overlay)
                         bitmap.recycle()
                     }
                 })
-                .start()
-        }
+                start()
+            }
+        } }
     }
+
+    private fun Configuration.isNight() =
+        uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
     private fun themeOptionDivider(): View = View(activity).apply {
         setBackgroundColor(resColor(R.color.forest_light))
@@ -600,7 +647,7 @@ internal class SettingsSection(private val activity: MainActivity) {
         }
         addView(settingRow(
             title = "홈 무게 그래프 기간",
-            subtitle = "홈에서는 선택한 기간만 표시하며 전체 기록은 상세 화면에서 확인합니다",
+            subtitle = "전체 기록은 무게 상세 화면에서 볼 수 있어요",
             trailing = selectedPeriodText
         ).apply {
             isClickable = true
@@ -641,9 +688,9 @@ internal class SettingsSection(private val activity: MainActivity) {
 
     private fun profileSettingsCard(): View = settingsCard {
         addView(settingRow(
-            title = "앱 시작 시 마지막 선택한 프로필 선택",
-            subtitle = "앱 실행 시 마지막으로 선택했던 개체가 선택됩니다.",
-            trailing = SwitchMaterial(context).apply {
+            title = "마지막에 본 프로필로 시작",
+            subtitle = "앱을 열면 지난번에 보던 개체가 선택돼요",
+            trailing = MaterialSwitch(context).apply {
                 applyThemeColors()
                 isChecked = activity.isAutoSelectLastProfileEnabled()
                 setOnCheckedChangeListener { button, checked ->
@@ -656,7 +703,7 @@ internal class SettingsSection(private val activity: MainActivity) {
                         activity.renderProfiles()
                         activity.renderDashboard()
                     }
-                    activity.showBriefToast(if (checked) "마지막 프로필 자동 표시를 켰습니다" else "마지막 프로필 자동 표시를 껐습니다")
+                    activity.showBriefToast(if (checked) "마지막 프로필 자동 표시를 켰어요" else "마지막 프로필 자동 표시를 껐어요")
                 }
             }
         ))
@@ -668,42 +715,42 @@ internal class SettingsSection(private val activity: MainActivity) {
     private fun notificationSettingsCard(): View = settingsCard {
         addView(settingRow(
             title = "오늘의 일정 알림",
-            subtitle = "캘린더에 등록된 당일 관리 일정을 하루 한 번 알려줍니다",
-            trailing = SwitchMaterial(context).apply {
+            subtitle = "달력에 적어 둔 오늘 일정을 하루 한 번 알려줘요",
+            trailing = MaterialSwitch(context).apply {
                 applyThemeColors()
                 isChecked = notificationSettings.dailyScheduleEnabled
                 setOnCheckedChangeListener { button, checked ->
                     button.selectionHaptic()
                     notificationSettings.dailyScheduleEnabled = checked
-                    activity.showBriefToast(if (checked) "일정 알림을 켰습니다" else "일정 알림을 껐습니다")
+                    activity.showBriefToast(if (checked) "일정 알림을 켰어요" else "일정 알림을 껐어요")
                 }
             }
         ))
         addAppInfoDivider()
         addView(settingRow(
             title = "오늘의 식단 알림",
-            subtitle = "개체별 당일 식단을 하루 한 번 알려줍니다",
-            trailing = SwitchMaterial(context).apply {
+            subtitle = "개체마다 오늘 먹일 식단을 알려줘요",
+            trailing = MaterialSwitch(context).apply {
                 applyThemeColors()
                 isChecked = notificationSettings.dailyDietEnabled
                 setOnCheckedChangeListener { button, checked ->
                     button.selectionHaptic()
                     notificationSettings.dailyDietEnabled = checked
-                    activity.showBriefToast(if (checked) "식단 알림을 켰습니다" else "식단 알림을 껐습니다")
+                    activity.showBriefToast(if (checked) "식단 알림을 켰어요" else "식단 알림을 껐어요")
                 }
             }
         ))
         addAppInfoDivider()
         addView(settingRow(
             title = "부화 임박 알림",
-            subtitle = "알(클러치)의 부화 예정일이 다가오면 알려줍니다",
-            trailing = SwitchMaterial(context).apply {
+            subtitle = "알 부화 예정일이 가까워지면 알려줘요",
+            trailing = MaterialSwitch(context).apply {
                 applyThemeColors()
                 isChecked = notificationSettings.breedingHatchDueEnabled
                 setOnCheckedChangeListener { button, checked ->
                     button.selectionHaptic()
                     notificationSettings.breedingHatchDueEnabled = checked
-                    activity.showBriefToast(if (checked) "부화 임박 알림을 켰습니다" else "부화 임박 알림을 껐습니다")
+                    activity.showBriefToast(if (checked) "부화 임박 알림을 켰어요" else "부화 임박 알림을 껐어요")
                 }
             }
         ))
@@ -712,13 +759,13 @@ internal class SettingsSection(private val activity: MainActivity) {
     private fun backupSettingsCard(): View = settingsCard {
         addView(TextView(context).apply {
             text = "Google Drive"
-            textSize = 16f
+            textSize = 17f
             typeface = resources.pretendardBold()
             setTextColor(resColor(R.color.text_primary))
         })
         addView(TextView(context).apply {
-            text = "프로필, 사진, 무게와 관리 기록을 앱 전용 숨김 폴더에 저장합니다. " +
-                "최근 백업 ${ProfileBackupManager.MAX_BACKUPS}개를 보관하며, Google 계정 저장공간을 사용합니다"
+            text = "프로필, 사진, 무게, 관리 기록을 드라이브에 저장해요. " +
+                "최근 ${ProfileBackupManager.MAX_BACKUPS}개까지 남고, 드라이브 파일 목록에는 보이지 않아요"
             textSize = 13f
             setTextColor(resColor(R.color.text_secondary))
             setPadding(0, dp(4), 0, 0)
@@ -734,15 +781,15 @@ internal class SettingsSection(private val activity: MainActivity) {
             layoutParams = LinearLayout.LayoutParams(match, dp(4))
         })
         addView(settingRow(
-            title = "백업 경과 알림받기",
-            subtitle = "마지막 백업 후 오래 지나면 알려줍니다",
-            trailing = SwitchMaterial(context).apply {
+            title = "백업 알림",
+            subtitle = "마지막 백업 후 한참 지나면 알려줘요",
+            trailing = MaterialSwitch(context).apply {
                 applyThemeColors()
                 isChecked = notificationSettings.driveBackupOverdueEnabled
                 setOnCheckedChangeListener { button, checked ->
                     button.selectionHaptic()
                     notificationSettings.driveBackupOverdueEnabled = checked
-                    activity.showBriefToast(if (checked) "백업 경과 알림을 켰습니다" else "백업 경과 알림을 껐습니다")
+                    activity.showBriefToast(if (checked) "백업 경과 알림을 켰어요" else "백업 경과 알림을 껐어요")
                 }
             }
         ))
@@ -750,7 +797,7 @@ internal class SettingsSection(private val activity: MainActivity) {
             layoutParams = LinearLayout.LayoutParams(match, dp(8))
         })
         driveEmptyStateHintText = TextView(context).apply {
-            text = "재설치한 경우 백업을 누르지 말고 먼저 Google Drive에서 복원하세요"
+            text = "앱을 다시 설치했다면 백업 말고 복원부터 해 주세요"
             textSize = 13f
             typeface = resources.pretendardBold()
             setTextColor(resColor(R.color.forest))
@@ -794,7 +841,7 @@ internal class SettingsSection(private val activity: MainActivity) {
     private fun requestDriveAuthorization(action: DriveAction) {
         if (driveActionInProgress) return
         if (action == DriveAction.BACKUP && activity.allReptiles.isEmpty()) {
-            val message = "백업할 프로필이 없습니다. 재설치했다면 먼저 복원하세요"
+            val message = "백업할 프로필이 없어요. 앱을 다시 설치했다면 복원부터 해 주세요"
             driveBackupStatusText?.text = message
             driveBackupButton?.rejectHaptic()
             activity.showBriefToast(message)
@@ -802,7 +849,7 @@ internal class SettingsSection(private val activity: MainActivity) {
         }
         pendingDriveAction = action
         setDriveActionInProgress(true)
-        driveBackupStatusText?.text = "Google 계정을 확인하는 중입니다…"
+        driveBackupStatusText?.text = "Google 계정 확인 중…"
 
         val request = AuthorizationRequest.builder()
             .setRequestedScopes(listOf(Scope(DRIVE_APPDATA_SCOPE)))
@@ -813,7 +860,7 @@ internal class SettingsSection(private val activity: MainActivity) {
                 if (result.hasResolution()) {
                     val pendingIntent = result.pendingIntent
                     if (pendingIntent == null) {
-                        failDriveAction(IllegalStateException("Google 계정 선택 화면을 열지 못했습니다"))
+                        failDriveAction(IllegalStateException("Google 계정 선택 화면을 열지 못했어요"))
                     } else {
                         activity.driveAuthorizationLauncher.launch(
                             IntentSenderRequest.Builder(pendingIntent.intentSender).build()
@@ -822,7 +869,7 @@ internal class SettingsSection(private val activity: MainActivity) {
                 } else {
                     val accessToken = result.accessToken
                     if (accessToken == null) {
-                        failDriveAction(IllegalStateException("Google Drive 접근 토큰을 받지 못했습니다"))
+                        failDriveAction(IllegalStateException("Google Drive 접근 토큰을 받지 못했어요"))
                     } else {
                         runDriveAction(action, accessToken)
                     }
@@ -839,7 +886,7 @@ internal class SettingsSection(private val activity: MainActivity) {
     }
 
     private fun uploadProfileBackup(accessToken: String) {
-        driveBackupStatusText?.text = "기존 백업이 있는지 확인하는 중입니다…"
+        driveBackupStatusText?.text = "드라이브에 있는 백업 확인 중…"
         activity.lifecycleScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) { profileBackupManager.listBackups(accessToken) }
@@ -860,8 +907,8 @@ internal class SettingsSection(private val activity: MainActivity) {
         MaterialAlertDialogBuilder(activity)
             .setTitle("가장 오래된 백업 삭제")
             .setMessage(
-                "Google Drive에는 백업을 최대 ${ProfileBackupManager.MAX_BACKUPS}개까지 보관합니다. " +
-                    "지금 백업하면 가장 오래된 백업(${formatBackupTime(oldest.modifiedAt)})이 삭제되고 되돌릴 수 없습니다. 계속할까요?"
+                "백업은 ${ProfileBackupManager.MAX_BACKUPS}개까지만 남아요. " +
+                    "지금 백업하면 가장 오래된 백업(${formatBackupTime(oldest.modifiedAt)})이 지워지고, 되돌릴 수 없어요."
             )
             .setNegativeButton("취소") { _, _ -> cancelBackupOverwrite() }
             .setPositiveButton("백업") { _, _ -> performBackupUpload(accessToken) }
@@ -872,12 +919,12 @@ internal class SettingsSection(private val activity: MainActivity) {
     private fun cancelBackupOverwrite() {
         pendingDriveAction = null
         setDriveActionInProgress(false)
-        driveBackupStatusText?.text = "백업을 취소했습니다"
+        driveBackupStatusText?.text = "백업 취소됨"
     }
 
     private fun performBackupUpload(accessToken: String) {
         setDriveActionInProgress(true)
-        driveBackupStatusText?.text = "프로필 데이터를 백업하는 중입니다…"
+        driveBackupStatusText?.text = "백업 중…"
         activity.lifecycleScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) { profileBackupManager.upload(accessToken) }
@@ -890,14 +937,14 @@ internal class SettingsSection(private val activity: MainActivity) {
                 }
                 driveBackupStatusText?.text = "마지막 백업: ${formatBackupTime(result.createdAt)}"
                 driveBackupButton?.confirmHaptic()
-                activity.showBriefToast("프로필 ${result.profileCount}개를 백업했습니다$photoMessage")
+                activity.showBriefToast("프로필 ${result.profileCount}개를 백업했어요$photoMessage")
                 finishDriveAction()
             }.onFailure(::failDriveAction)
         }
     }
 
     private fun loadRestoreChoices(accessToken: String) {
-        driveBackupStatusText?.text = "Google Drive 백업을 확인하는 중입니다…"
+        driveBackupStatusText?.text = "백업 목록 불러오는 중…"
         activity.lifecycleScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) { profileBackupManager.listBackups(accessToken) }
@@ -942,14 +989,14 @@ internal class SettingsSection(private val activity: MainActivity) {
 
     private fun loadRestorePreview(accessToken: String, backup: ProfileBackupManager.RemoteBackup) {
         setDriveActionInProgress(true)
-        driveBackupStatusText?.text = "선택한 백업을 내려받는 중입니다…"
+        driveBackupStatusText?.text = "백업 내려받는 중…"
         activity.lifecycleScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) { profileBackupManager.download(accessToken, backup) }
             }.onSuccess { preview ->
                 pendingDriveAction = null
                 setDriveActionInProgress(false)
-                driveBackupStatusText?.text = "Google Drive 백업을 찾았습니다"
+                driveBackupStatusText?.text = "백업을 찾았어요"
                 showRestoreConfirmation(preview)
             }.onFailure(::failDriveAction)
         }
@@ -965,7 +1012,7 @@ internal class SettingsSection(private val activity: MainActivity) {
                     "사진: ${preview.photoCount}개\n" +
                     "브리딩 기록: ${preview.breedingPairCount}쌍\n" +
                     "캘린더 기록: ${preview.calendarDatesCount}일\n\n" +
-                    "현재 앱의 프로필과 관련 기록, 캘린더 기록을 모두 이 백업으로 교체합니다. 계속할까요?"
+                    "지금 앱에 있는 프로필과 기록, 달력 기록이 모두 이 백업으로 바뀌어요. 계속할까요?"
             )
             .setNegativeButton("취소") { _, _ -> cancelRestorePreview() }
             .setPositiveButton("복원") { _, _ -> restoreProfileBackup(preview) }
@@ -978,13 +1025,13 @@ internal class SettingsSection(private val activity: MainActivity) {
         closePendingRestorePreview()
         pendingDriveAction = null
         setDriveActionInProgress(false)
-        driveBackupStatusText?.text = "복원을 취소했습니다"
+        driveBackupStatusText?.text = "복원 취소됨"
     }
 
     private fun restoreProfileBackup(preview: ProfileBackupManager.RestorePreview) {
         restoreInProgress = true
         setDriveActionInProgress(true)
-        driveBackupStatusText?.text = "프로필 데이터를 복원하는 중입니다…"
+        driveBackupStatusText?.text = "복원 중…"
         activity.lifecycleScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
@@ -1002,7 +1049,7 @@ internal class SettingsSection(private val activity: MainActivity) {
                 activity.appSettings.lastSelectedProfileId = null
                 driveBackupStatusText?.text = "마지막 복원: ${formatBackupTime(System.currentTimeMillis())}"
                 driveRestoreButton?.confirmHaptic()
-                activity.showBriefToast("프로필 ${result.profileCount}개를 복원했습니다")
+                activity.showBriefToast("프로필 ${result.profileCount}개를 복원했어요")
                 finishDriveAction()
             }.onFailure(::failDriveAction)
         }
@@ -1019,7 +1066,7 @@ internal class SettingsSection(private val activity: MainActivity) {
             isEnabled = canBackup
             isClickable = canBackup
             alpha = if (canBackup) 1f else DISABLED_BUTTON_ALPHA
-            text = if (activity.allReptiles.isEmpty()) "백업할 프로필이 없습니다" else "Google Drive에 백업"
+            text = if (activity.allReptiles.isEmpty()) "백업할 프로필이 없어요" else "Google Drive에 백업"
         }
         val canRestore = !driveActionInProgress
         driveRestoreButton?.apply {
@@ -1049,7 +1096,7 @@ internal class SettingsSection(private val activity: MainActivity) {
             is ProfileBackupManager.InvalidBackupException -> error.message.orEmpty()
             is ProfileBackupManager.DriveBackupException -> error.message.orEmpty()
             is ApiException -> driveAuthorizationFailureMessage(error)
-            else -> error.message?.takeIf { it.isNotBlank() } ?: "Google Drive 작업에 실패했습니다"
+            else -> error.message?.takeIf { it.isNotBlank() } ?: "Google Drive 작업에 실패했어요"
         }
         driveBackupButton?.rejectHaptic()
         driveBackupStatusText?.text = message
@@ -1059,9 +1106,9 @@ internal class SettingsSection(private val activity: MainActivity) {
 
     private fun driveAuthorizationFailureMessage(error: ApiException): String =
         if (error.statusCode == GOOGLE_DEVELOPER_ERROR_STATUS_CODE) {
-            "Google Drive 로그인 설정이 현재 앱 서명과 맞지 않습니다 (${error.statusCode})"
+            "Google Drive 로그인 설정이 현재 앱 서명과 맞지 않아요 (${error.statusCode})"
         } else {
-            "Google 계정 연결에 실패했습니다 (${error.statusCode})"
+            "Google 계정 연결에 실패했어요 (${error.statusCode})"
         }
 
     private fun lastDriveBackupStatus(): String {
@@ -1069,7 +1116,7 @@ internal class SettingsSection(private val activity: MainActivity) {
         return if (savedAt != null) {
             "마지막 백업: ${formatBackupTime(savedAt)}"
         } else {
-            "아직 이 기기에서 백업하지 않았습니다"
+            "이 기기에서 백업한 적 없음"
         }
     }
 
@@ -1081,28 +1128,28 @@ internal class SettingsSection(private val activity: MainActivity) {
     private fun updateSettingsCard(): View = settingsCard {
         addView(settingRow(
             title = "앱 시작 시 업데이트 확인",
-            subtitle = "새 버전이 있으면 안내합니다",
-            trailing = SwitchMaterial(context).apply {
+            subtitle = "새 버전이 나오면 알려줘요",
+            trailing = MaterialSwitch(context).apply {
                 applyThemeColors()
                 isChecked = activity.isUpdateCheckEnabled()
                 setOnCheckedChangeListener { button, checked ->
                     button.selectionHaptic()
                     activity.appSettings.checkUpdatesOnStart = checked
-                    activity.showBriefToast(if (checked) "자동 업데이트 확인을 켰습니다" else "자동 업데이트 확인을 껐습니다")
+                    activity.showBriefToast(if (checked) "자동 업데이트 확인을 켰어요" else "자동 업데이트 확인을 껐어요")
                 }
             }
         ))
         addAppInfoDivider()
         addView(settingRow(
             title = "베타 업데이트 받기",
-            subtitle = "베타 테스트 버전을 업데이트 대상에 포함합니다",
-            trailing = SwitchMaterial(context).apply {
+            subtitle = "아직 테스트 중인 버전도 받아요",
+            trailing = MaterialSwitch(context).apply {
                 applyThemeColors()
                 isChecked = activity.appSettings.updateChannelIsBeta
                 setOnCheckedChangeListener { button, checked ->
                     button.selectionHaptic()
                     activity.appSettings.updateChannelIsBeta = checked
-                    activity.showBriefToast(if (checked) "베타 채널로 전환했습니다" else "안정 채널로 전환했습니다")
+                    activity.showBriefToast(if (checked) "베타 채널로 전환했어요" else "안정 채널로 전환했어요")
                 }
             }
         ))
@@ -1144,12 +1191,24 @@ internal class SettingsSection(private val activity: MainActivity) {
         LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
             orientation = LinearLayout.HORIZONTAL
+            minimumHeight = dp(56)
+            setPadding(0, dp(4), 0, dp(4))
+            // One UI처럼 스위치 행은 행 어디를 눌러도 켜고 끈다
+            if (trailing is android.widget.CompoundButton) {
+                isClickable = true
+                isFocusable = true
+                val selectableBackground = TypedValue()
+                if (activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, selectableBackground, true)) {
+                    setBackgroundResource(selectableBackground.resourceId)
+                }
+                setOnClickListener { trailing.toggle() }
+            }
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(TextView(context).apply {
                     text = title
-                    textSize = 16f
-                    typeface = resources.pretendardBold()
+                    textSize = 17f
+                    typeface = resources.getFont(R.font.pretendard)
                     setTextColor(resColor(R.color.text_primary))
                 })
                 addView(TextView(context).apply {
@@ -1181,13 +1240,17 @@ internal class SettingsSection(private val activity: MainActivity) {
             }, LinearLayout.LayoutParams(0, wrap, 1.5f))
         }
 
+    /** 설정 카드는 좌우 여백을 조금 넓혀 One UI 목록 묶음처럼 보이게 한다. */
     private fun settingsCard(verticalPaddingDp: Int = 16, content: LinearLayout.() -> Unit): View =
-        activity.settingsCard(verticalPaddingDp, content)
+        (activity.settingsCard(verticalPaddingDp, content) as MaterialCardView).apply {
+            getChildAt(0).setPadding(dp(20), dp(verticalPaddingDp), dp(20), dp(verticalPaddingDp))
+        }
 
-    private fun LinearLayout.addAppInfoDivider(marginDp: Int = 6) {
+    private fun LinearLayout.addAppInfoDivider(marginDp: Int = 6, startInsetDp: Int = 0) {
         addView(View(context).apply {
             setBackgroundColor(resColor(R.color.forest_light))
             layoutParams = LinearLayout.LayoutParams(match, dp(1)).apply {
+                leftMargin = dp(startInsetDp)
                 topMargin = dp(marginDp)
                 bottomMargin = dp(marginDp)
             }
@@ -1230,14 +1293,14 @@ internal class SettingsSection(private val activity: MainActivity) {
             when {
                 release != null && GitHubUpdateChecker.isNewerVersion(release.versionName, currentVersion) ->
                     showUpdateDialog(release)
-                showNoUpdateToast -> activity.showBriefToast("사용 가능한 새 버전이 없습니다")
+                showNoUpdateToast -> activity.showBriefToast("사용 가능한 새 버전이 없어요")
             }
         }
     }
 
     private fun showUpdateDialog(release: GitHubUpdateChecker.ReleaseInfo) {
         val message = buildString {
-            append("새 버전 ${release.versionName}을 사용할 수 있습니다.")
+            append("새 버전 ${release.versionName}을 사용할 수 있어요")
             if (release.notes.isNotBlank()) {
                 append("\n\n")
                 append(release.notes)
@@ -1253,9 +1316,9 @@ internal class SettingsSection(private val activity: MainActivity) {
 
     private fun updateFailureMessage(error: Throwable): String =
         if (error is GitHubUpdateChecker.GitHubUpdateException && error.responseCode == HttpURLConnection.HTTP_NOT_FOUND) {
-            "업데이트 저장소를 찾을 수 없습니다. GitHub 공개 설정을 확인하세요"
+            "업데이트 저장소를 찾을 수 없어요. GitHub 공개 설정을 확인해 주세요"
         } else {
-            error.message?.takeIf { it.isNotBlank() } ?: "업데이트 확인에 실패했습니다"
+            error.message?.takeIf { it.isNotBlank() } ?: "업데이트 확인에 실패했어요"
         }
 
     /** DownloadManager를 사용자가 비활성화했거나 외장 저장소가 없으면 enqueue가 예외를 던진다.
@@ -1290,7 +1353,7 @@ internal class SettingsSection(private val activity: MainActivity) {
             runCatching {
                 activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.downloadUrl)))
             }.onFailure {
-                activity.showBriefToast("다운로드를 시작하지 못했습니다")
+                activity.showBriefToast("다운로드를 시작하지 못했어요")
             }
         }
     }
@@ -1309,7 +1372,7 @@ internal class SettingsSection(private val activity: MainActivity) {
             status to file
         } ?: (null to null)
         if (status != DownloadManager.STATUS_SUCCESSFUL || file == null || !file.exists()) {
-            activity.showBriefToast("업데이트 다운로드에 실패했습니다")
+            activity.showBriefToast("업데이트 다운로드에 실패했어요")
             return
         }
         installApk(file)
@@ -1332,7 +1395,7 @@ internal class SettingsSection(private val activity: MainActivity) {
                                 Uri.parse("package:${activity.packageName}")
                             )
                         )
-                    }.onFailure { activity.showBriefToast("설정 화면을 열지 못했습니다") }
+                    }.onFailure { activity.showBriefToast("설정 화면을 열지 못했어요") }
                 }
                 .show()
             return
@@ -1344,7 +1407,7 @@ internal class SettingsSection(private val activity: MainActivity) {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { activity.startActivity(installIntent) }
-            .onFailure { activity.showBriefToast("설치 화면을 열지 못했습니다") }
+            .onFailure { activity.showBriefToast("설치 화면을 열지 못했어요") }
     }
 
     /** MainActivity.onResume에서 호출. '알 수 없는 앱 설치'를 허용하고 돌아오면 다시 업데이트를 누르지 않아도 설치가 이어진다.
@@ -1367,10 +1430,11 @@ internal class SettingsSection(private val activity: MainActivity) {
     private fun dp(value: Int): Int = activity.dp(value)
     private fun resColor(resId: Int): Int = activity.appColor(resId)
 
-    /** SwitchMaterial 기본 색이 테마를 안 따라가서, 켜짐/꺼짐 색을 현재 앱 테마에 맞춰 직접 지정한다. */
-    private fun SwitchMaterial.applyThemeColors() {
+    /** MaterialSwitch 기본 색이 앱 테마를 안 따라가서, 켜짐/꺼짐 색을 현재 앱 테마에 맞춰 직접 지정한다. */
+    private fun MaterialSwitch.applyThemeColors() {
         trackTintList = ContextCompat.getColorStateList(context, R.color.switch_track_tint)
         thumbTintList = ContextCompat.getColorStateList(context, R.color.switch_thumb_tint)
+        trackDecorationTintList = ContextCompat.getColorStateList(context, R.color.switch_track_decoration_tint)
     }
 
     private val match: Int get() = ViewGroup.LayoutParams.MATCH_PARENT
@@ -1378,13 +1442,15 @@ internal class SettingsSection(private val activity: MainActivity) {
 
     private companion object {
         const val KEY_SETTINGS_PAGE = "settings_page"
+        const val KEY_SETTINGS_MENU_SCROLL_Y = "settings_menu_scroll_y"
         const val DRIVE_APPDATA_SCOPE = "https://www.googleapis.com/auth/drive.appdata"
         const val GOOGLE_DEVELOPER_ERROR_STATUS_CODE = 10
         const val DISABLED_BUTTON_ALPHA = 0.45f
-        const val THEME_TRANSITION_DURATION_MS = 220L
+        const val THEME_TRANSITION_DURATION_MS = 500L
         const val BACK_FINISH_DURATION_MS = 160L
         /** 뒤에서 들어오는 메뉴가 시작하는 위치(화면 폭 대비). 하위 화면보다 덜 움직여 깊이감을 준다. */
         const val BACK_PARALLAX = 0.25f
         var pendingThemeTransitionBitmap: Bitmap? = null
+        var pendingThemeTransitionCenter: PointF? = null
     }
 }

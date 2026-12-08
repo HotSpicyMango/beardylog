@@ -68,7 +68,7 @@ class GitHubUpdateChecker {
             val bytes = (if (responseCode in 200..299) connection.inputStream else connection.errorStream)
                 ?.use { it.readBytes() } ?: ByteArray(0)
             if (responseCode !in 200..299) {
-                throw GitHubUpdateException("GitHub 업데이트 확인 요청에 실패했습니다 ($responseCode)", responseCode)
+                throw GitHubUpdateException("GitHub 업데이트 확인 요청에 실패했어요 ($responseCode)", responseCode)
             }
             return String(bytes, StandardCharsets.UTF_8)
         } finally {
