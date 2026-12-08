@@ -86,8 +86,8 @@ class GitHubUpdateChecker {
         // 최신 몇 개만 보면 되니 굳이 페이지네이션 없이 한 번에 넉넉히 받아온다.
         private const val RELEASE_LIST_PAGE_SIZE = 5
 
-        /** semver식 비교: 숫자부가 같으면 접미사 없는 정식이 "-beta.N"보다 새 버전, 베타끼리는 N이 큰 쪽이 새 버전.
-         *  베타로 2.0.1-beta.N을 받은 사람이 같은 번호의 정식 2.0.1로 올라갈 수 있게 하려는 것. */
+        /** semver식 비교: 숫자부가 같으면 접미사 없는 정식이 "-bN"보다 새 버전, 베타끼리는 N이 큰 쪽이 새 버전.
+         *  베타로 2.0.1-bN을 받은 사람이 같은 번호의 정식 2.0.1로 올라갈 수 있게 하려는 것. */
         fun isNewerVersion(remoteVersion: String, currentVersion: String): Boolean {
             val numbers = compareNumbers(remoteVersion.substringBefore('-'), currentVersion.substringBefore('-'))
             if (numbers != 0) return numbers > 0
@@ -96,7 +96,7 @@ class GitHubUpdateChecker {
             return when {
                 remoteSuffix.isEmpty() -> currentSuffix.isNotEmpty()
                 currentSuffix.isEmpty() -> false
-                else -> compareNumbers(remoteSuffix.filter { it.isDigit() || it == '.' }, currentSuffix.filter { it.isDigit() || it == '.' }) > 0
+                else -> (remoteSuffix.removePrefix("b").toIntOrNull() ?: 0) > (currentSuffix.removePrefix("b").toIntOrNull() ?: 0)
             }
         }
 

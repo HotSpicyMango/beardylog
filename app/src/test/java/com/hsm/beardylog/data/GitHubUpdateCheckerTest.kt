@@ -16,15 +16,15 @@ class GitHubUpdateCheckerTest {
 
     @Test
     fun stableBeatsBetaOfSameVersion() {
-        assertTrue(isNewerVersion("2.0.1", "2.0.1-beta.2"))
-        assertFalse(isNewerVersion("2.0.1-beta.2", "2.0.1"))
+        assertTrue(isNewerVersion("2.0.1", "2.0.1-b3"))
+        assertFalse(isNewerVersion("2.0.1-b3", "2.0.1"))
     }
 
     @Test
     fun betaNumbers() {
-        assertTrue(isNewerVersion("2.0.1-beta.2", "2.0.1-beta.1"))
-        assertTrue(isNewerVersion("2.0.1-beta.10", "2.0.1-beta.9"))
-        assertFalse(isNewerVersion("2.0.1-beta.1", "2.0.1-beta.1"))
-        assertTrue(isNewerVersion("2.0.2-beta.1", "2.0.1"))
+        assertTrue(isNewerVersion("2.0.1-b2", "2.0.1-b1"))
+        assertTrue(isNewerVersion("2.0.1-b10", "2.0.1-b9"))
+        assertFalse(isNewerVersion("2.0.1-b1", "2.0.1-b1"))
+        assertTrue(isNewerVersion("2.0.2-b1", "2.0.1"))
     }
 }
