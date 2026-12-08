@@ -162,8 +162,7 @@ internal class SettingsSection(private val activity: MainActivity) {
         THEME("테마", "화면 모드, 앱 테마색", R.drawable.ic_settings_theme),
         NOTIFICATION("알림", "일정, 식단, 부화 알림", R.drawable.ic_settings_notification),
         BACKUP("백업 및 복원", "Google Drive 백업과 복원", R.drawable.ic_settings_backup),
-        UPDATE("업데이트", "자동 확인, 베타 채널", R.drawable.ic_settings_update),
-        APP_INFO("앱 정보", "버전, 제작", R.drawable.ic_settings_info)
+        APP_INFO("앱 정보", "업데이트, 문의, 버전", R.drawable.ic_settings_info)
     }
 
     private var openPage: SettingsPage? = null
@@ -387,8 +386,14 @@ internal class SettingsSection(private val activity: MainActivity) {
             SettingsPage.THEME -> addView(themeSettingsCard())
             SettingsPage.NOTIFICATION -> addView(notificationSettingsCard())
             SettingsPage.BACKUP -> addView(backupSettingsCard())
-            SettingsPage.UPDATE -> addView(updateSettingsCard())
-            SettingsPage.APP_INFO -> addView(appInfoCard())
+            SettingsPage.APP_INFO -> {
+                addView(settingsSectionTitle("업데이트", first = true))
+                addView(updateSettingsCard())
+                addView(settingsSectionTitle("문의"))
+                addView(feedbackCard())
+                addView(settingsSectionTitle("앱 정보"))
+                addView(appInfoCard())
+            }
         }
     }
 
@@ -1369,21 +1374,68 @@ internal class SettingsSection(private val activity: MainActivity) {
         })
     }
 
-    private fun appInfoCard(): View = settingsCard(verticalPaddingDp = 14) {
+    private fun feedbackCard(): View = settingsCard(verticalPaddingDp = 0) {
+        addView(settingRow(
+            title = "버그 제보 · 피드백",
+            subtitle = "카카오톡 오픈채팅 · 참여코드 $FEEDBACK_CHAT_CODE",
+            trailing = TextView(context).apply {
+                text = "›"
+                textSize = 22f
+                setTextColor(resColor(R.color.text_secondary))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+        ).apply {
+            isClickable = true
+            isFocusable = true
+            val selectableBackground = TypedValue()
+            if (activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, selectableBackground, true)) {
+                setBackgroundResource(selectableBackground.resourceId)
+            }
+            setOnClickListener { view ->
+                view.clickHaptic()
+                // 오픈채팅 링크로는 참여코드를 넘길 수 없어서, 붙여넣기만 하면 되도록 미리 복사해 둔다
+                activity.getSystemService(android.content.ClipboardManager::class.java)
+                    ?.setPrimaryClip(android.content.ClipData.newPlainText("참여코드", FEEDBACK_CHAT_CODE))
+                activity.showBriefToast("참여코드 $FEEDBACK_CHAT_CODE 를 복사했어요")
+                runCatching {
+                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(FEEDBACK_CHAT_URL)))
+                }.onFailure { activity.showBriefToast("링크를 열 수 있는 앱이 없어요") }
+            }
+        })
+    }
+
+    private fun appInfoCard(): View = settingsCard(verticalPaddingDp = 6) {
         val info = packageInfo()
         addView(infoRow("앱 이름", activity.getString(R.string.app_name)))
-        addAppInfoDivider(marginDp = 4)
-        addView(infoRow("버전", "${info.versionName ?: "-"} (${versionCode(info)})"))
-        addAppInfoDivider(marginDp = 4)
+        addAppInfoDivider(marginDp = 0)
+        val versionName = info.versionName ?: "-"
+        addView(infoRow("버전", versionName).apply {
+            val valueView = (this as LinearLayout).getChildAt(1) as TextView
+            val restore = Runnable { valueView.text = versionName }
+            isClickable = true
+            isFocusable = true
+            val selectableBackground = TypedValue()
+            if (activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, selectableBackground, true)) {
+                setBackgroundResource(selectableBackground.resourceId)
+            }
+            // 평소엔 버전 이름만, 누르면 버전 코드를 잠깐 보여 준다
+            setOnClickListener { view ->
+                view.clickHaptic()
+                valueView.text = versionCode(info).toString()
+                removeCallbacks(restore)
+                postDelayed(restore, VERSION_CODE_SHOW_MS)
+            }
+        })
+        addAppInfoDivider(marginDp = 0)
         addView(infoRow("제작", "M.G OH · J.H BAE"))
-        addAppInfoDivider(marginDp = 4)
+        addAppInfoDivider(marginDp = 0)
         addView(TextView(activity).apply {
             text = "\"우리는 모두 마음 한켠에 조그만 생명이 주고 간 다정함을 품고 살아갑니다.\""
             textSize = 11.5f
             gravity = Gravity.CENTER
             typeface = resources.getFont(R.font.pretendard)
             setTextColor(resColor(R.color.text_secondary))
-            setPadding(dp(0), dp(12), dp(0), dp(4))
+            setPadding(dp(0), dp(10), dp(0), dp(4))
         })
     }
 
@@ -1645,6 +1697,9 @@ internal class SettingsSection(private val activity: MainActivity) {
     private val wrap: Int get() = ViewGroup.LayoutParams.WRAP_CONTENT
 
     private companion object {
+        const val FEEDBACK_CHAT_URL = "https://open.kakao.com/o/sccY6C0i"
+        const val FEEDBACK_CHAT_CODE = "0329"
+        const val VERSION_CODE_SHOW_MS = 700L
         /** One UI 카드 안 글자 시작선. */
         const val CARD_SIDE_PADDING_DP = 18
         /** 스크롤이 멈췄는지 확인하는 간격 */

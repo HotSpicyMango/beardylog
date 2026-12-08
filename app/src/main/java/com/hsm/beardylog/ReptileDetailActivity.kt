@@ -75,6 +75,7 @@ class ReptileDetailActivity : AppBaseActivity() {
             val hatchingText = reptile.hatchingDate?.let { "해칭일: ${LocalDate.ofEpochDay(it).format(formatter)}" }
             val adoptionText = reptile.adoptionDate?.let { "입양일: ${LocalDate.ofEpochDay(it).format(formatter)}" }
             binding.referenceDate.text = listOfNotNull(hatchingText, adoptionText).ifEmpty { listOf("${reptile.referenceDateType}: ${date.format(formatter)}") }.joinToString("\n")
+            binding.photo.clipToOutline = true // 원형 배경 모양대로 사진을 자른다
             reptile.photoUri?.let {
                 com.bumptech.glide.Glide.with(this)
                     .load(android.net.Uri.parse(it))

@@ -1,6 +1,7 @@
 package com.hsm.beardylog
 
 import com.hsm.beardylog.ui.formatGrams
+import com.hsm.beardylog.ui.weightChartLabels
 import android.content.Intent
 import android.view.Gravity
 import android.view.View
@@ -186,7 +187,17 @@ internal class HomeSection(private val activity: MainActivity) {
             else -> "현재 개체 ${selected.name}, 눌러서 다른 개체 고르기"
         }
         b.selectedProfileDetailButton.visibility = if (selected == null) View.GONE else View.VISIBLE
-        bindProfilePhoto(b.currentProfilePhoto, selected, showAddIcon = noProfiles)
+        bindProfilePhoto(b.currentProfilePhoto, selected, showAddIcon = noProfiles, onPhoto = ::tintProfileCard)
+    }
+
+    private val cardBaseColor by lazy { activity.binding.currentProfileCard.cardBackgroundColor.defaultColor }
+
+    /** 사진의 대표색을 카드 바탕에 살짝 섞는다. 사진이 없으면 원래 색. */
+    private fun tintProfileCard(photo: android.graphics.Bitmap?) {
+        val tint = photo?.let { ProfileTint.dominantColor(it) }
+        activity.binding.currentProfileCard.setCardBackgroundColor(
+            if (tint == null) cardBaseColor else androidx.core.graphics.ColorUtils.blendARGB(cardBaseColor, tint, ProfileTint.MIX)
+        )
     }
 
     private fun profileMeta(reptile: Reptile): String = buildList {
@@ -195,11 +206,15 @@ internal class HomeSection(private val activity: MainActivity) {
     }.joinToString(" · ")
 
     /** 같은 사진을 다시 불러오면 깜빡이므로, 표시 중인 사진이 바뀔 때만 새로 그린다. */
-    private fun bindProfilePhoto(image: ImageView, reptile: Reptile?, showAddIcon: Boolean = false) {
+    private fun bindProfilePhoto(
+        image: ImageView, reptile: Reptile?, showAddIcon: Boolean = false,
+        onPhoto: ((android.graphics.Bitmap?) -> Unit)? = null,
+    ) {
         val key = if (showAddIcon) "add" else "${reptile?.id}:${reptile?.photoUri}"
         if (image.tag == key) return
         image.tag = key
         Glide.with(activity).clear(image)
+        onPhoto?.invoke(null)
         image.clipToOutline = true
         if (showAddIcon) {
             image.background = activity.getDrawable(R.drawable.bg_profile_add_circle)
@@ -219,6 +234,22 @@ internal class HomeSection(private val activity: MainActivity) {
                 .centerCrop()
                 .placeholder(R.drawable.ic_lizard_placeholder)
                 .error(R.drawable.ic_lizard_placeholder)
+                .apply {
+                    if (onPhoto != null) listener(object : com.bumptech.glide.request.RequestListener<android.graphics.drawable.Drawable> {
+                        override fun onLoadFailed(
+                            e: com.bumptech.glide.load.engine.GlideException?, model: Any?,
+                            target: com.bumptech.glide.request.target.Target<android.graphics.drawable.Drawable>, isFirstResource: Boolean,
+                        ) = false
+                        override fun onResourceReady(
+                            resource: android.graphics.drawable.Drawable, model: Any,
+                            target: com.bumptech.glide.request.target.Target<android.graphics.drawable.Drawable>?,
+                            dataSource: com.bumptech.glide.load.DataSource, isFirstResource: Boolean,
+                        ): Boolean {
+                            onPhoto((resource as? android.graphics.drawable.BitmapDrawable)?.bitmap)
+                            return false
+                        }
+                    })
+                }
                 .into(image)
         }
     }
@@ -546,10 +577,8 @@ internal class HomeSection(private val activity: MainActivity) {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
         setPadding(dp(4), dp(8), dp(4), dp(6))
-        if (selected) setBackgroundResource(R.drawable.bg_profile_selected) else {
-            val ripple = android.util.TypedValue()
-            if (activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)) setBackgroundResource(ripple.resourceId)
-        }
+        val ripple = android.util.TypedValue()
+        if (activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)) setBackgroundResource(ripple.resourceId)
         layoutParams = android.widget.GridLayout.LayoutParams().apply {
             this.width = width
             height = android.widget.GridLayout.LayoutParams.WRAP_CONTENT
@@ -575,16 +604,18 @@ internal class HomeSection(private val activity: MainActivity) {
             }
         }
         addView(android.widget.FrameLayout(context).apply {
+            // 선택 표시는 사진 둘레 원형 테두리. 선택 여부와 상관없이 같은 크기라 칸 높이가 흔들리지 않는다
+            if (selected) setBackgroundResource(R.drawable.bg_profile_selected)
             addView(ImageView(context).also { bindProfilePhoto(it, reptile, showAddIcon = reptile == null) },
-                android.widget.FrameLayout.LayoutParams(dp(56), dp(56)))
+                android.widget.FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER))
             if (pending) addView(View(context).apply {
                 background = android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.OVAL
                     setColor(activity.appColor(R.color.danger))
                     setStroke(dp(2), activity.appColor(R.color.surface_card))
                 }
-            }, android.widget.FrameLayout.LayoutParams(dp(14), dp(14), Gravity.TOP or Gravity.END))
-        }, LinearLayout.LayoutParams(dp(56), dp(56)))
+            }, android.widget.FrameLayout.LayoutParams(dp(14), dp(14), Gravity.TOP or Gravity.END).apply { setMargins(0, dp(3), dp(3), 0) })
+        }, LinearLayout.LayoutParams(dp(64), dp(64)))
         addView(TextView(context).apply {
             text = label
             maxLines = 1
@@ -608,15 +639,13 @@ internal class HomeSection(private val activity: MainActivity) {
             val cutoff = period.cutoffEpochDay()
             val visibleRecords = records.filter { it.recordedAt >= cutoff }
             val values = visibleRecords.map { it.grams }
-            val labels = visibleRecords.map { record ->
-                LocalDate.ofEpochDay(record.recordedAt).format(DateTimeFormatter.ofPattern("M/d"))
-            }
+            val days = visibleRecords.map { it.recordedAt }
             val hasVisibleRecords = visibleRecords.isNotEmpty()
             activity.binding.weightPeriodLabel.text = period.displayName
             activity.binding.homeWeightChartContent.visibility = if (hasVisibleRecords) View.VISIBLE else View.INVISIBLE
             activity.binding.homeWeightChartEmpty.visibility = if (hasVisibleRecords) View.GONE else View.VISIBLE
             activity.binding.homeWeightChartEmpty.setWeightNumberText("${period.displayName} 기록 없음")
-            activity.binding.weightChart.setValues(values, labels)
+            activity.binding.weightChart.setValues(values, weightChartLabels(days), days)
             activity.binding.weightAxisLabels.setValues(values)
             activity.binding.currentWeight.setWeightNumberText(records.lastOrNull()?.grams?.let { "최근 ${formatGrams(it)}g" } ?: "기록 없음")
         }

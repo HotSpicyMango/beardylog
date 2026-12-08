@@ -1,6 +1,7 @@
 package com.hsm.beardylog
 
 import com.hsm.beardylog.ui.formatGrams
+import com.hsm.beardylog.ui.weightChartLabels
 import android.app.DatePickerDialog
 import android.os.Bundle
 import android.view.View
@@ -45,7 +46,6 @@ class WeightHistoryActivity : AppBaseActivity() {
 
     private val fullDateFormatter = DateTimeFormatter.ofPattern("yyyy년 M월 d일")
     private val rowDateFormatter = DateTimeFormatter.ofPattern("yyyy.M.d")
-    private val chartDateFormatter = DateTimeFormatter.ofPattern("M/d")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -152,8 +152,8 @@ class WeightHistoryActivity : AppBaseActivity() {
         binding.chartContent.visibility = if (hasRecords) View.VISIBLE else View.INVISIBLE
         binding.chartEmpty.visibility = if (hasRecords) View.GONE else View.VISIBLE
         val values = visibleRecords.map { it.grams }
-        val labels = visibleRecords.map { LocalDate.ofEpochDay(it.recordedAt).format(chartDateFormatter) }
-        binding.weightChart.setValues(values, labels)
+        val days = visibleRecords.map { it.recordedAt }
+        binding.weightChart.setValues(values, weightChartLabels(days), days)
         binding.weightAxisLabels.setValues(values)
         if (hasRecords) binding.chartScroll.post { binding.chartScroll.fullScroll(View.FOCUS_RIGHT) }
     }

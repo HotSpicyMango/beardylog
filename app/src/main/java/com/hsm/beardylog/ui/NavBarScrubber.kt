@@ -8,7 +8,8 @@ import kotlin.math.abs
 
 /**
  * 하단바(폰)·레일(넓은 화면)을 누른 채 밀면 선택 배경(알약)만 손가락을 따라 움직이고, 손을 뗀 위치의 탭으로 한 번만 바뀐다.
- * 미는 동안에는 선택 표시·진동·화면 전환 없이 배경만 옮겨, 항목마다 두두둑 바뀌지 않게 한다.
+ * 미는 동안 손가락 아래 항목의 아이콘·글자 색만 선택된 것처럼 바꾸고(리스너를 거치지 않아 진동·화면 전환 없음),
+ * 손을 떼면 원래 선택으로 되돌린 뒤 정식으로 한 번만 바꾼다.
  * 항목 뷰가 터치를 먼저 가져가므로 Activity.dispatchTouchEvent에서 먼저 받아 처리한다.
  */
 class NavBarScrubber(
@@ -26,6 +27,7 @@ class NavBarScrubber(
     private var downX = 0f
     private var downY = 0f
     private var hoverId = View.NO_ID
+    private var startId = View.NO_ID
 
     /** true면 이 이벤트는 밀어서 고르기가 소비했다. 시작하는 순간 cancelOthers로 항목의 눌림 상태를 취소한다. */
     fun onTouch(event: MotionEvent, cancelOthers: (MotionEvent) -> Unit): Boolean {
@@ -46,12 +48,16 @@ class NavBarScrubber(
                     if (along < slop || along <= across) return false
                     scrubbing = true
                     hoverId = currentId()
+                    startId = hoverId
                     MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }.also {
                         cancelOthers(it)
                         it.recycle()
                     }
                 }
-                itemAt(event.rawX, event.rawY).takeIf { it != View.NO_ID }?.let { hoverId = it }
+                itemAt(event.rawX, event.rawY).takeIf { it != View.NO_ID && it != hoverId }?.let {
+                    hoverId = it
+                    showChecked(it)
+                }
                 nav.getLocationOnScreen(location)
                 onDrag(if (vertical) event.rawY - location[1] else event.rawX - location[0])
                 return true
@@ -60,7 +66,9 @@ class NavBarScrubber(
                 tracking = false
                 if (!scrubbing) return false
                 scrubbing = false
-                val commit = event.actionMasked == MotionEvent.ACTION_UP && hoverId != currentId()
+                val commit = event.actionMasked == MotionEvent.ACTION_UP && hoverId != startId
+                // 보이기만 바꾼 선택을 되돌려야 selectedItemId가 재선택이 아닌 새 선택으로 처리된다
+                showChecked(startId)
                 // 알약은 놓은 자리에서 최종 탭(또는 원래 탭) 자리로 미끄러져 들어간다
                 onDrag(null)
                 if (commit) onCommit(hoverId) // 진동은 탭 선택 리스너가 한 번 울린다
@@ -68,6 +76,11 @@ class NavBarScrubber(
             }
             else -> return scrubbing
         }
+    }
+
+    /** 메뉴 항목 체크만 바꿔 색을 옮긴다. 선택 리스너는 부르지 않는다. */
+    private fun showChecked(id: Int) {
+        nav.menu.findItem(id)?.isChecked = true
     }
 
     /** 손가락 위치에 있는 항목. 바 끝을 넘어가면 가장 가까운 항목을 고른다. */
