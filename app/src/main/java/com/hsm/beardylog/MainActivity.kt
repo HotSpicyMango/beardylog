@@ -192,6 +192,7 @@ class MainActivity : AppBaseActivity() {
     private fun registerBackHandler() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (homeSection.closeProfileCurtain()) return
                 if (!finishTabBackPreview()) handleMainBackPressed()
             }
 
@@ -302,6 +303,7 @@ class MainActivity : AppBaseActivity() {
     private var navIndicator: com.hsm.beardylog.ui.NavSelectionIndicator? = null
 
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (::binding.isInitialized && homeSection.handleCurtainTouch(event)) return true
         if (::binding.isInitialized && navScrubber.onTouch(event) { cancel -> super.dispatchTouchEvent(cancel) }) return true
         return super.dispatchTouchEvent(event)
     }

@@ -91,8 +91,7 @@ internal class HomeSection(private val activity: MainActivity) {
     internal fun renderDashboard() {
         val selected = activity.reptiles.firstOrNull { it.id == activity.selectedReptileId }
         renderCurrentProfile(selected)
-        refreshProfileSheet?.invoke()
-        renderInlinePicker()
+        curtain?.render()
         if (selected == null) {
             weightLoadedReptileId = null
             activity.binding.plannedCareList.removeAllViews()
@@ -162,8 +161,7 @@ internal class HomeSection(private val activity: MainActivity) {
     /** 개체 목록이나 정렬이 바뀌었을 때. 카드와(열려 있으면) 선택 시트를 다시 그린다. */
     internal fun renderProfiles() {
         renderCurrentProfile(activity.reptiles.firstOrNull { it.id == activity.selectedReptileId })
-        refreshProfileSheet?.invoke()
-        renderInlinePicker()
+        curtain?.render()
     }
 
     /** 홈 맨 위 "현재 개체" 카드. 누르면 개체 선택 시트가 열린다. */
@@ -181,7 +179,7 @@ internal class HomeSection(private val activity: MainActivity) {
             else -> profileMeta(selected)
         }
         // 개체가 없으면 시트 대신 바로 추가 화면으로 가므로 펼침 표시를 뺀다
-        b.currentProfileName.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, if (noProfiles) 0 else R.drawable.ic_expand_more, 0)
+        b.currentProfileName.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, if (noProfiles) null else profileChevron, null)
         b.currentProfileSwitcher.contentDescription = when {
             noProfiles -> "프로필 추가"
             selected == null -> "선택된 개체 없음, 눌러서 개체 고르기"
@@ -225,8 +223,6 @@ internal class HomeSection(private val activity: MainActivity) {
         }
     }
 
-    /** 열려 있는 개체 선택 시트를 현재 데이터로 다시 그린다. 시트가 닫혀 있으면 null. */
-    private var refreshProfileSheet: (() -> Unit)? = null
 
     /** 오늘 예정된 식단 중 아직 완료하지 않은 것이 있는지. 시트의 빨간 점에 쓴다. */
     private fun hasPendingDietToday(reptileId: Long): Boolean {
@@ -237,51 +233,96 @@ internal class HomeSection(private val activity: MainActivity) {
         }
     }
 
-    private fun showProfileSheet() {
-        val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(activity)
-        var query = ""
-        val root = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(24))
+    /** 카드 이름 옆 꺾쇠. 커튼이 열리면 위를 향하도록 돌린다(level 0 = 아래, 10000 = 위). */
+    private val profileChevron by lazy {
+        android.graphics.drawable.RotateDrawable().apply {
+            drawable = androidx.core.content.ContextCompat.getDrawable(activity, R.drawable.ic_expand_more)
+            fromDegrees = 0f
+            toDegrees = 180f
         }
-        val sortButton = TextView(activity).apply {
+    }
+
+    /** 열려 있는 개체 선택 커튼. 닫혀 있으면 null. */
+    private var curtain: ProfileCurtain? = null
+
+    private fun toggleProfileCurtain() {
+        curtain?.let { it.close(); return }
+        if (activity.reptiles.isEmpty()) return
+        curtain = ProfileCurtain().also { it.open() }
+    }
+
+    /** 뒤로가기로 닫을 커튼이 있으면 닫고 true. */
+    internal fun closeProfileCurtain(): Boolean {
+        val open = curtain ?: return false
+        open.close()
+        return true
+    }
+
+    private var curtainGesture = CURTAIN_TOUCH_NONE
+
+    /**
+     * 커튼이 열려 있을 때 화면 터치를 가로챈다(true면 처리됨).
+     * 카드 바깥: 커튼을 닫고 그 제스처는 버린다.
+     * 카드 안: 카드로 직접 보낸다. 태블릿처럼 부모 줄이 펼친 카드보다 짧으면 일반 전달로는 아래쪽 칸에 터치가 닿지 않는다.
+     */
+    internal fun handleCurtainTouch(event: android.view.MotionEvent): Boolean {
+        val card = activity.binding.currentProfileCard
+        val location = IntArray(2).also(card::getLocationInWindow)
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            val open = curtain
+            curtainGesture = when {
+                open == null -> CURTAIN_TOUCH_NONE
+                event.x >= location[0] && event.x < location[0] + card.width &&
+                    event.y >= location[1] && event.y < location[1] + card.height -> CURTAIN_TOUCH_CARD
+                else -> { open.close(); CURTAIN_TOUCH_SWALLOW }
+            }
+        }
+        val mode = curtainGesture
+        if (event.actionMasked == android.view.MotionEvent.ACTION_UP || event.actionMasked == android.view.MotionEvent.ACTION_CANCEL) {
+            curtainGesture = CURTAIN_TOUCH_NONE
+        }
+        if (mode == CURTAIN_TOUCH_CARD) {
+            val local = android.view.MotionEvent.obtain(event)
+            local.offsetLocation(-location[0].toFloat(), -location[1].toFloat())
+            card.dispatchTouchEvent(local)
+            local.recycle()
+        }
+        return mode != CURTAIN_TOUCH_NONE
+    }
+
+    /**
+     * 개체 선택: 홈의 개체 카드가 아래로 길어지며 격자를 펼치고(커튼), 고르면 다시 말려 올라간다.
+     * 카드 아래 여백을 늘어난 만큼 음수로 줘서 아래 내용은 제자리에 두고 카드만 그 위를 덮는다.
+     * 폰·태블릿, 개체 수와 상관없이 같은 방식이며, 넘치면 펼친 영역 안에서만 스크롤된다.
+     */
+    private inner class ProfileCurtain {
+        private val card = activity.binding.currentProfileCard
+        private val container = activity.binding.inlineProfilePicker
+        private val cardParams = card.layoutParams as android.view.ViewGroup.MarginLayoutParams
+        private val baseBottomMargin = cardParams.bottomMargin
+        private var query = ""
+        private var animator: android.animation.ValueAnimator? = null
+        private var closing = false
+        /** 커튼이 덮는 동안 흐리게 한 주변 뷰와, 카드가 부모 밖으로 나가도 잘리지 않게 바꾼 부모들 */
+        private val dimmed = mutableListOf<View>()
+        private val unclipped = mutableListOf<android.view.ViewGroup>()
+        // 카드가 든 줄 전체를 띄워야 다른 부모 밑의 형제(태블릿 우측 열 등)가 커튼 위로 그려지지 않는다.
+        private val lifted = mutableListOf<View>()
+
+        private val sortButton = TextView(activity).apply {
             textSize = 13f
             setTextColor(activity.appColor(R.color.text_secondary))
             setPadding(dp(10), dp(8), dp(10), dp(8))
             val ripple = android.util.TypedValue()
             if (activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)) setBackgroundResource(ripple.resourceId)
         }
-        root.addView(LinearLayout(activity).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), 0, 0, 0)
-            addView(TextView(activity).apply {
-                text = "개체 선택"
-                textSize = 21f
-                setTextColor(activity.appColor(R.color.text_primary))
-                typeface = activity.resources.pretendardBold()
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            addView(sortButton)
-        })
-        val legend = TextView(activity).apply {
+        private val legend = TextView(activity).apply {
             text = "빨간 점은 오늘 식단을 아직 안 한 개체예요"
-            textSize = 13f
+            textSize = 12f
             setTextColor(activity.appColor(R.color.text_secondary))
-            setPadding(dp(4), dp(2), 0, 0)
+            setPadding(dp(6), 0, 0, 0)
         }
-        root.addView(legend)
-        // 개체가 많을 때만 검색창을 둔다. 몇 마리일 때는 한눈에 보여서 오히려 방해가 된다.
-        val searchInput = if (activity.reptiles.size > PROFILE_SEARCH_THRESHOLD) {
-            val layout = com.google.android.material.textfield.TextInputLayout(activity).apply { hint = "이름, 종, 모프로 찾기" }
-            val input = com.google.android.material.textfield.TextInputEditText(layout.context).apply {
-                maxLines = 1
-                inputType = android.text.InputType.TYPE_CLASS_TEXT
-                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
-            }
-            layout.addView(input)
-            root.addView(layout, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-            input
-        } else null
-        val emptyText = TextView(activity).apply {
+        private val emptyText = TextView(activity).apply {
             text = "찾는 개체가 없어요"
             textSize = 14f
             gravity = Gravity.CENTER
@@ -289,12 +330,65 @@ internal class HomeSection(private val activity: MainActivity) {
             setPadding(0, dp(24), 0, dp(24))
             visibility = View.GONE
         }
-        root.addView(emptyText)
-        val sheetWidth = minOf(activity.resources.displayMetrics.widthPixels, dp(PROFILE_SHEET_MAX_WIDTH_DP))
-        val columns = ((sheetWidth - dp(40)) / dp(PROFILE_CELL_MIN_WIDTH_DP)).coerceAtLeast(3)
-        val cellWidth = (sheetWidth - dp(40)) / columns
-        val grid = android.widget.GridLayout(activity).apply { columnCount = columns }
-        root.addView(grid, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
+        private val grid = android.widget.GridLayout(activity)
+        private val content = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        // 안쪽 목록을 끌 때 홈 화면이 대신 스크롤되지 않게 한다
+        private val scroll = object : androidx.core.widget.NestedScrollView(activity) {
+            override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean {
+                if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) parent?.requestDisallowInterceptTouchEvent(true)
+                return super.onInterceptTouchEvent(ev)
+            }
+        }.apply {
+            isNestedScrollingEnabled = false
+            isVerticalScrollBarEnabled = false
+            addView(content)
+        }
+
+        init {
+            content.addView(LinearLayout(activity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(legend, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(sortButton)
+            })
+            // 개체가 많을 때만 검색창을 둔다. 몇 마리일 때는 한눈에 보여서 오히려 방해가 된다.
+            if (activity.reptiles.size > PROFILE_SEARCH_THRESHOLD) {
+                val layout = com.google.android.material.textfield.TextInputLayout(activity).apply { hint = "이름, 종, 모프로 찾기" }
+                val input = com.google.android.material.textfield.TextInputEditText(layout.context).apply {
+                    maxLines = 1
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT
+                    imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+                    addTextChangedListener(object : android.text.TextWatcher {
+                        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                        override fun afterTextChanged(s: android.text.Editable?) {
+                            query = s?.toString().orEmpty()
+                            render()
+                        }
+                    })
+                }
+                layout.addView(input)
+                content.addView(layout, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(4), dp(4), dp(4), 0) })
+                content.dismissKeyboardOnOutsideTouch(input)
+            }
+            content.addView(emptyText)
+            content.addView(grid, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
+            sortButton.setOnClickListener { view ->
+                view.clickHaptic()
+                android.widget.PopupMenu(activity, view).apply {
+                    profileSortLabels().forEachIndexed { index, label -> menu.add(0, index, index, label) }
+                    menu.setGroupCheckable(0, true, true)
+                    menu.findItem(profileSortMode)?.isChecked = true
+                    setOnMenuItemClickListener { item ->
+                        if (profileSortMode != item.itemId) {
+                            profileSortMode = item.itemId
+                            activity.appSettings.profileSortMode = item.itemId
+                            render()
+                        }
+                        true
+                    }
+                }.show()
+            }
+        }
 
         fun render() {
             sortButton.text = "${profileSortLabels()[profileSortMode]} ▾"
@@ -304,44 +398,110 @@ internal class HomeSection(private val activity: MainActivity) {
                 words.isEmpty() || listOf(reptile.name, reptile.species, reptile.morph).any { it.contains(words, ignoreCase = true) }
             }
             val pending = reptiles.map { hasPendingDietToday(it.id) }
-            legend.visibility = if (pending.any { it }) View.VISIBLE else View.GONE
+            legend.visibility = if (pending.any { it }) View.VISIBLE else View.INVISIBLE
             emptyText.visibility = if (reptiles.isEmpty() && words.isNotEmpty()) View.VISIBLE else View.GONE
-            fillProfileGrid(grid, cellWidth, reptiles, pending, showAddCell = words.isEmpty(), beforeAction = dialog::dismiss)
+            val width = card.width - container.paddingStart - container.paddingEnd
+            val columns = (width / dp(PROFILE_CELL_MIN_WIDTH_DP)).coerceAtLeast(3)
+            grid.columnCount = columns
+            fillProfileGrid(grid, width / columns, reptiles, pending, showAddCell = words.isEmpty(), beforeAction = ::close)
         }
 
-        sortButton.setOnClickListener { view ->
-            view.clickHaptic()
-            android.widget.PopupMenu(activity, view).apply {
-                profileSortLabels().forEachIndexed { index, label -> menu.add(0, index, index, label) }
-                menu.setGroupCheckable(0, true, true)
-                menu.findItem(profileSortMode)?.isChecked = true
-                setOnMenuItemClickListener { item ->
-                    if (profileSortMode != item.itemId) {
-                        profileSortMode = item.itemId
-                        activity.appSettings.profileSortMode = item.itemId
-                        render()
-                        renderInlinePicker()
-                    }
-                    true
-                }
-            }.show()
-        }
-        searchInput?.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: android.text.Editable?) {
-                query = s?.toString().orEmpty()
-                render()
+        fun open() {
+            render()
+            if (container.indexOfChild(scroll) < 0) {
+                container.removeAllViews()
+                container.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
             }
-        })
-        searchInput?.let { root.dismissKeyboardOnOutsideTouch(it) }
+            // 펼친 카드가 화면 안에 들어오도록 홈을 맨 위로 올리고, 하단바(또는 화면 끝) 위까지만 펼친다
+            val homeScroll = generateSequence(card.parent as? View) { it.parent as? View }
+                .firstOrNull { it is android.widget.ScrollView || it is androidx.core.widget.NestedScrollView }
+            homeScroll?.scrollTo(0, 0)
+            val cardBottom = IntArray(2).also(card::getLocationInWindow)[1] + card.height
+            val bar = activity.binding.bottomNavWrapper
+            val limit = minOf(
+                homeScroll?.let { IntArray(2).also(it::getLocationInWindow)[1] + it.height } ?: Int.MAX_VALUE,
+                bar?.let { IntArray(2).also(it::getLocationInWindow)[1] - it.translationY.toInt() } ?: Int.MAX_VALUE,
+            )
+            content.measure(
+                View.MeasureSpec.makeMeasureSpec(card.width - container.paddingStart - container.paddingEnd, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            )
+            val wanted = content.measuredHeight + container.paddingTop + container.paddingBottom
+            val target = wanted.coerceAtMost(limit - cardBottom - dp(CURTAIN_BOTTOM_GAP_DP)).coerceAtLeast(dp(CURTAIN_MIN_HEIGHT_DP))
 
-        render()
-        refreshProfileSheet = ::render
-        dialog.setOnDismissListener { refreshProfileSheet = null }
-        dialog.setContentView(androidx.core.widget.NestedScrollView(activity).apply { addView(root) })
-        dialog.openFullyExpanded()
-        dialog.show()
+            liftAboveSiblings()
+            lifted.forEach { it.translationZ = dp(8).toFloat() }
+            container.visibility = View.VISIBLE
+            setHeight(0)
+            activity.binding.currentProfileSwitcher.stateDescriptionCompat("펼쳐짐")
+            animateTo(target, CURTAIN_OPEN_MS, android.view.animation.DecelerateInterpolator(1.6f)) {}
+        }
+
+        fun close() {
+            if (closing) return
+            closing = true
+            curtain = null
+            activity.currentFocus?.let { focused ->
+                (activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+                    .hideSoftInputFromWindow(focused.windowToken, 0)
+                focused.clearFocus()
+            }
+            activity.binding.currentProfileSwitcher.stateDescriptionCompat(null)
+            animateTo(0, CURTAIN_CLOSE_MS, android.view.animation.AccelerateDecelerateInterpolator()) {
+                container.visibility = View.GONE
+                lifted.forEach { it.translationZ = 0f }
+                lifted.clear()
+                cardParams.bottomMargin = baseBottomMargin
+                card.layoutParams = cardParams
+                unclipped.forEach { it.clipChildren = true }
+                unclipped.clear()
+                dimmed.clear()
+            }
+        }
+
+        private fun setHeight(height: Int) {
+            container.layoutParams = container.layoutParams.apply { this.height = height }
+            cardParams.bottomMargin = baseBottomMargin - height
+            card.layoutParams = cardParams
+        }
+
+        private fun animateTo(target: Int, duration: Long, interpolator: android.animation.TimeInterpolator, end: () -> Unit) {
+            animator?.cancel()
+            val from = container.layoutParams.height.coerceAtLeast(0)
+            val fromDim = dimmed.firstOrNull()?.alpha ?: 1f
+            val toDim = if (target > 0) CURTAIN_DIM_ALPHA else 1f
+            val fromLevel = profileChevron.level
+            val toLevel = if (target > 0) 10000 else 0
+            animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                this.duration = duration
+                this.interpolator = interpolator
+                addUpdateListener {
+                    val t = it.animatedValue as Float
+                    setHeight((from + (target - from) * t).toInt())
+                    dimmed.forEach { view -> view.alpha = fromDim + (toDim - fromDim) * t }
+                    profileChevron.level = (fromLevel + (toLevel - fromLevel) * t).toInt()
+                }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    private var cancelled = false
+                    override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
+                    override fun onAnimationEnd(animation: android.animation.Animator) { if (!cancelled) end() }
+                })
+                start()
+            }
+        }
+
+        /** 카드에서 홈 스크롤 내용까지 올라가며, 형제 뷰는 흐리게 하고 부모는 카드를 자르지 않게 한다. */
+        private fun liftAboveSiblings() {
+            var child: View = card
+            var parent = card.parent as? android.view.ViewGroup
+            while (parent != null && parent !is android.widget.ScrollView && parent !is androidx.core.widget.NestedScrollView) {
+                lifted += child
+                for (i in 0 until parent.childCount) parent.getChildAt(i).takeIf { it !== child }?.let(dimmed::add)
+                if (parent.clipChildren) { parent.clipChildren = false; unclipped += parent }
+                child = parent
+                parent = parent.parent as? android.view.ViewGroup
+            }
+        }
     }
 
     private fun selectProfile(reptile: Reptile) {
@@ -351,7 +511,7 @@ internal class HomeSection(private val activity: MainActivity) {
         renderDashboard()
     }
 
-    /** 시트와 넓은 화면의 펼침 목록이 함께 쓰는 개체 격자. beforeAction은 칸을 누를 때 먼저 실행된다(시트 닫기). */
+    /** 개체 선택 커튼의 격자. beforeAction은 칸을 누를 때 먼저 실행된다(커튼 닫기). */
     private fun fillProfileGrid(
         grid: android.widget.GridLayout,
         cellWidth: Int,
@@ -373,67 +533,7 @@ internal class HomeSection(private val activity: MainActivity) {
         }
     }
 
-    /** 마지막으로 그린 펼침 목록의 내용. 같으면 다시 만들지 않는다(식단 기록이 바뀔 때마다 사진이 깜빡이지 않게). */
-    private var inlinePickerKey: List<Any?>? = null
-
-    /** 넓은 화면(layout-w600dp)에서만 있는 펼침 목록. 카드 아래 빈 공간에 개체 격자를 바로 보여 준다.
-     *  너무 길어지지 않게 몇 줄까지만 보여 주고, 나머지는 "전체 보기"로 시트를 연다. */
-    private fun renderInlinePicker() {
-        val container = activity.binding.inlineProfilePicker ?: return
-        if (activity.reptiles.isEmpty()) {
-            container.visibility = View.GONE
-            inlinePickerKey = null
-            return
-        }
-        container.visibility = View.VISIBLE
-        val width = container.width - container.paddingStart - container.paddingEnd
-        if (width <= 0) {
-            // 첫 레이아웃 전에는 폭을 모르므로 레이아웃이 끝난 뒤 다시 그린다
-            // 그 사이 화면이 다시 만들어졌으면(크기·테마 변경) 닫힌 옛 화면에서 그리지 않는다
-            container.post { if (!activity.isDestroyed && container.width > 0) renderInlinePicker() }
-            return
-        }
-        val columns = (width / dp(PROFILE_CELL_MIN_WIDTH_DP)).coerceAtLeast(3)
-        val cellWidth = width / columns
-        val all = sortedProfiles()
-        val capacity = columns * INLINE_PICKER_MAX_ROWS - 1 // 맨 앞 "프로필 추가" 칸
-        // 선택한 개체가 보이는 줄 밖에 있으면 마지막 칸을 그 개체로 채워 늘 보이게 한다
-        val selected = all.firstOrNull { it.id == activity.selectedReptileId }
-        val shown = all.take(capacity).let { head ->
-            if (selected == null || selected in head) head else head.dropLast(1) + selected
-        }
-        val pending = shown.map { hasPendingDietToday(it.id) }
-        val key = listOf(columns, cellWidth, activity.selectedReptileId, all.size) +
-            shown.mapIndexed { i, r -> listOf(r.id, r.name, r.photoUri, pending[i]) }
-        if (key == inlinePickerKey) return
-        inlinePickerKey = key
-
-        container.removeAllViews()
-        val grid = android.widget.GridLayout(activity).apply { columnCount = columns }
-        fillProfileGrid(grid, cellWidth, shown, pending, showAddCell = true)
-        container.addView(grid)
-        if (pending.any { it }) container.addView(TextView(activity).apply {
-            text = "빨간 점은 오늘 식단을 아직 안 한 개체예요"
-            textSize = 12f
-            setTextColor(activity.appColor(R.color.text_secondary))
-            setPadding(dp(6), dp(6), 0, 0)
-        })
-        if (all.size > shown.size) container.addView(TextView(activity).apply {
-            text = "전체 ${all.size}마리 보기"
-            textSize = 14f
-            gravity = Gravity.CENTER
-            minHeight = dp(44)
-            setTextColor(activity.appColor(R.color.forest))
-            typeface = activity.resources.pretendardBold()
-            val ripple = android.util.TypedValue()
-            if (activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)) setBackgroundResource(ripple.resourceId)
-            setOnClickListener { view -> view.clickHaptic(); showProfileSheet() }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
-        // "전체 보기" 눌림 배경을 카드 좌우·아래 끝까지 채운다(피커 안쪽 여백: 좌우 10dp, 아래 12dp)
-        container.bleedPressableRows(dp(10), dp(12))
-    }
-
-    /** 시트의 개체 칸: 동그란 사진(오늘 식단 미실시면 빨간 점) + 이름. reptile이 null이면 "프로필 추가" 칸. */
+    /** 커튼의 개체 칸: 동그란 사진(오늘 식단 미실시면 빨간 점) + 이름. reptile이 null이면 "프로필 추가" 칸. */
     private fun profileCell(
         width: Int,
         label: String,
@@ -560,7 +660,7 @@ internal class HomeSection(private val activity: MainActivity) {
         }
         activity.binding.currentProfileSwitcher.setOnClickListener { view ->
             view.clickHaptic()
-            if (activity.reptiles.isEmpty()) openEditor(null) else showProfileSheet()
+            if (activity.reptiles.isEmpty()) openEditor(null) else toggleProfileCurtain()
         }
         activity.binding.weightDetailButton.setOnClickListener { view ->
             view.clickHaptic()
@@ -687,10 +787,20 @@ internal class HomeSection(private val activity: MainActivity) {
 
     companion object {
         private const val NOTICE_URL = "https://raw.githubusercontent.com/HotSpicyMango/beardylog/master/notice.txt"
-        private const val PROFILE_CELL_MIN_WIDTH_DP = 82
+        private const val PROFILE_CELL_MIN_WIDTH_DP = 76
         /** M3 바텀시트 최대 폭(640dp). 태블릿에서 칸 수를 이 폭 기준으로 센다. */
-        private const val PROFILE_SHEET_MAX_WIDTH_DP = 640
         private const val PROFILE_SEARCH_THRESHOLD = 8
-        private const val INLINE_PICKER_MAX_ROWS = 3
+        private const val CURTAIN_OPEN_MS = 280L
+        private const val CURTAIN_CLOSE_MS = 220L
+        /** 커튼이 덮는 동안 나머지 홈 내용의 불투명도 */
+        private const val CURTAIN_DIM_ALPHA = 0.3f
+        private const val CURTAIN_TOUCH_NONE = 0
+        private const val CURTAIN_TOUCH_SWALLOW = 1
+        private const val CURTAIN_TOUCH_CARD = 2
+        private const val CURTAIN_BOTTOM_GAP_DP = 12
+        private const val CURTAIN_MIN_HEIGHT_DP = 160
     }
 }
+
+/** 화면 읽기에 펼침/접힘 상태를 알린다(API 30+). */
+private fun View.stateDescriptionCompat(state: String?) = androidx.core.view.ViewCompat.setStateDescription(this, state)

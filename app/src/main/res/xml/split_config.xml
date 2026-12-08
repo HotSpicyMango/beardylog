@@ -21,4 +21,9 @@
             window:primaryActivityName=".MainActivity"
             window:secondaryActivityName=".MemorialAlbumActivity" />
     </SplitPairRule>
+    <!-- 메인을 앱 시작 때부터 전체 화면 칸에 넣어 둔다. 없으면 상세를 처음 열 때 메인이 그제야 칸으로 옮겨지면서
+         시스템이 메인에도 열기 전환을 입혀, 첫 진입 애니메이션만 어긋난다. 넓은 화면의 좌우 분할은 위 규칙이 그대로 맡는다. -->
+    <ActivityRule window:alwaysExpand="true">
+        <ActivityFilter window:activityName=".MainActivity" />
+    </ActivityRule>
 </resources>

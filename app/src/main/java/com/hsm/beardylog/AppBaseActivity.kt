@@ -26,6 +26,11 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 
 /** Common edge-to-edge behavior for every app screen. */
+/** 하위 화면이 오른쪽에서 밀려 들어오는 시간과 곡선(One UI 느낌). 설정 하위 화면과 별도 화면이 같이 쓴다. */
+internal const val PAGE_OPEN_MS = 380L
+private const val PAGE_OPEN_FALLBACK_MS = 500L
+internal fun pageOpenInterpolator() = android.view.animation.PathInterpolator(0.22f, 0.25f, 0f, 1f)
+
 abstract class AppBaseActivity : AppCompatActivity() {
     /** 화면에 하단 고정 바(예: BottomNavigationView)가 있으면 이 뷰를 반환해서
      *  내비게이션 바 인셋(3버튼/제스처)을 루트가 아니라 그 바 자체에 패딩으로 적용한다.
@@ -66,7 +71,58 @@ abstract class AppBaseActivity : AppCompatActivity() {
         if (swipeBackEnabled) {
             theme.applyStyle(R.style.ThemeOverlay_Beardylog_SwipeBack, true) // 창이 만들어지는 setContentView 전에
             installSwipeBack()
+            slideInOnOpen = savedInstanceState == null && !isWide
+            // 창 애니메이션 대신 onPostCreate에서 내용을 직접 밀어 넣는다(뒤 화면 패럴랙스와 같은 곡선으로 맞추려고)
+            if (slideInOnOpen) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+                } else {
+                    @Suppress("DEPRECATION")
+                    overridePendingTransition(0, 0)
+                }
+            }
         }
+    }
+
+    private var slideInOnOpen = false
+
+    /** One UI처럼 새 화면은 오른쪽에서 밀려 들어오고, 뒤 화면은 왼쪽으로 조금 밀려난다. 밀어서 닫기는 그 자리에서 되돌린다. */
+    override fun onPostCreate(savedInstanceState: Bundle?) {
+        super.onPostCreate(savedInstanceState)
+        if (!slideInOnOpen) return
+        slideInOnOpen = false
+        val width = resources.displayMetrics.widthPixels.toFloat()
+        val page = contentRoot()
+        page.translationX = width
+        // 첫 프레임이 화면에 올라간 뒤에 시작한다. 앱을 막 켠 뒤 첫 진입은 화면을 만드는 데 오래 걸려서,
+        // 바로 시작하면 뒤 화면만 먼저 밀리고 새 화면은 반쯤 진행된 자리에서 툭 나타난다.
+        var started = false
+        val start = Runnable {
+            if (started || isFinishing) return@Runnable
+            started = true
+            page.animate().translationX(0f).setDuration(PAGE_OPEN_MS).setInterpolator(pageOpenInterpolator()).start()
+            activityBehind()?.contentRoot()?.animate()?.translationX(-width * BACK_SLIDE_PARALLAX)
+                ?.setDuration(PAGE_OPEN_MS)?.setInterpolator(pageOpenInterpolator())?.start()
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            page.viewTreeObserver.registerFrameCommitCallback { page.post(start) }
+        } else {
+            page.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    page.viewTreeObserver.removeOnPreDrawListener(this)
+                    page.post(start)
+                    return true
+                }
+            })
+        }
+        page.postDelayed(start, PAGE_OPEN_FALLBACK_MS) // 위 신호가 오지 않아도 화면이 밖에 머물지 않게
+    }
+
+    /** 위 화면이 밀어서 닫기 말고 다른 길(저장 후 닫기 등)로 닫혀도, 왼쪽에 밀어 둔 이 화면을 제자리로 돌린다. */
+    override fun onResume() {
+        super.onResume()
+        val page = contentRoot()
+        if (page.translationX < 0f) page.animate().translationX(0f).setDuration(BACK_SLIDE_FINISH_MS).start()
     }
 
     override fun onDestroy() {

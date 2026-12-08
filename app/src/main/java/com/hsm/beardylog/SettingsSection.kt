@@ -178,14 +178,9 @@ internal class SettingsSection(private val activity: MainActivity) {
         openPage = savedInstanceState?.getString(KEY_SETTINGS_PAGE)
             ?.let { name -> runCatching { SettingsPage.valueOf(name) }.getOrNull() }
         menuScrollY = savedInstanceState?.getInt(KEY_SETTINGS_MENU_SCROLL_Y, 0) ?: 0
-        restoredFromState = savedInstanceState != null
     }
 
-    /** 테마 변경 등으로 다시 만든 화면. 저장된 위치가 0(펼친 제목)이어도 처음 열 때처럼 접지 않는다. */
-    private var restoredFromState = false
-
     fun leave() {
-        restoredFromState = false
         openPage = null
         activity.settingsScrollY = 0
         menuScrollY = 0
@@ -194,15 +189,11 @@ internal class SettingsSection(private val activity: MainActivity) {
     /** 메뉴의 스크롤 위치. 넓은 화면은 왼쪽 메뉴 칸, 폰은 하위 화면을 열기 직전 메인 메뉴 위치(돌아올 때 그대로 보여 준다). */
     private var menuScrollY = 0
 
-    /** 저장해 둔 메인 메뉴 위치가 맨 위(펼친 제목)일 때, 새로 열 때처럼 접지 않게 한다. */
-    private var keepMenuExpanded = false
-
     /** 하위 화면에서 돌아갈 메인 메뉴를 떠나기 전 스크롤 위치 그대로 만든다. */
     private fun createMenuAtSavedScroll(): View {
         openPage = null
         activity.settingsScrollY = menuScrollY
-        keepMenuExpanded = menuScrollY == 0
-        return createContentView().also { keepMenuExpanded = false }
+        return createContentView()
     }
 
     /** 넓은 화면은 메뉴와 하위 화면이 함께 보이므로 뒤로가기로 닫을 하위 화면이 없다. */
@@ -275,9 +266,32 @@ internal class SettingsSection(private val activity: MainActivity) {
 
     private fun openSettingsPage(page: SettingsPage) {
         if (!activity.isWide) menuScrollY = activity.settingsScrollY
+        val menu = activity.currentTopContent
+        val host = activity.binding.blurTarget
         openPage = page
         activity.settingsScrollY = 0
-        activity.replaceTopContent(createContentView())
+        val pageView = createContentView()
+        if (activity.isWide || menu == null || host == null || menu.width == 0) {
+            activity.replaceTopContent(pageView)
+            return
+        }
+        // One UI처럼 하위 화면이 오른쪽에서 밀려 들어오고, 메뉴는 뒤에 남아 왼쪽으로 조금 밀려난다(뒤로가기 미리보기의 반대).
+        // 메뉴를 같은 자리에 깔아 두는 좌표 계산은 onBackStarted와 같다.
+        val bounds = Rect(menu.scrollX, menu.scrollY, menu.scrollX + menu.width, menu.scrollY + menu.height)
+        host.offsetDescendantRectToMyCoords(menu, bounds)
+        val width = menu.width.toFloat()
+        activity.replaceTopContent(pageView)
+        host.addView(menu, 0, FrameLayout.LayoutParams(menu.width, menu.height).apply {
+            leftMargin = bounds.left
+            topMargin = bounds.top
+        })
+        pageView.translationX = width
+        pageView.animate().translationX(0f).setDuration(PAGE_OPEN_MS).setInterpolator(pageOpenInterpolator()).start()
+        menu.animate().translationX(-width * BACK_PARALLAX).setDuration(PAGE_OPEN_MS).setInterpolator(pageOpenInterpolator())
+            .withEndAction {
+                (menu.parent as? ViewGroup)?.removeView(menu)
+                menu.translationX = 0f
+            }.start()
     }
 
     fun createContentView(): View {
@@ -527,7 +541,7 @@ internal class SettingsSection(private val activity: MainActivity) {
 
     /**
      * One UI 펼친 제목 스크롤: 큰 제목은 내용보다 천천히 올라가며 흐려지고, '<' 줄은 맨 위에 닿으면 붙는다.
-     * 펼침과 접힘 사이에서 손을 떼면 가까운 쪽으로 붙는다. 메인·하위 화면 모두 접힌 상태로 열리고,
+     * 펼침과 접힘 사이에서 손을 떼면 가까운 쪽으로 붙는다. 메인·하위 화면 모두 펼친 채 열리고,
      * 내용이 짧아도 제목 높이만큼 당겨 펼칠 수 있다.
      */
     private fun bindCollapsingHeader(scroll: SettingsScrollView, header: View, bar: CollapsingBar) {
@@ -565,22 +579,7 @@ internal class SettingsSection(private val activity: MainActivity) {
             ensureRoom()
             update()
         }
-        // One UI처럼 처음엔 접힌 상태(작은 제목, 좌상단 '<')로 연다. 펼친 화면이 한 번 보였다 접히지 않게 그리기 직전에 접는다.
-        // 저장된 위치로 다시 그리는 경우(테마 변경 등)는 restoreScrollY가 맡는다
-        val keepExpanded = keepMenuExpanded || restoredFromState
-        restoredFromState = false // 복원은 다시 만든 첫 화면에만 적용한다
-        if (activity.settingsScrollY == 0 && !keepExpanded) {
-            var tries = 0
-            scroll.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
-                override fun onPreDraw(): Boolean {
-                    if (!ensureRoom() && ++tries < 4) return false // 여유를 늘린 배치를 한 번 더 한 뒤 그린다
-                    scroll.viewTreeObserver.removeOnPreDrawListener(this)
-                    scroll.scrollTo(0, collapseDistance())
-                    update()
-                    return true
-                }
-            })
-        }
+        // 메인·하위 화면 모두 큰 제목이 펼쳐진 채로 연다. 저장된 위치로 다시 그리는 경우(테마 변경 등)는 restoreScrollY가 맡는다
         // 손을 뗀 뒤 스크롤(관성 포함)이 멈추면, 반쯤 접힌 상태를 가까운 쪽으로 붙인다
         var lastY = -1
         val settle = object : Runnable {
@@ -1370,21 +1369,21 @@ internal class SettingsSection(private val activity: MainActivity) {
         })
     }
 
-    private fun appInfoCard(): View = settingsCard(verticalPaddingDp = 12) {
+    private fun appInfoCard(): View = settingsCard(verticalPaddingDp = 14) {
         val info = packageInfo()
-        addView(infoRow("앱 이름", activity.getString(R.string.app_name), compact = true))
-        addAppInfoDivider(marginDp = 3)
-        addView(infoRow("버전", "${info.versionName ?: "-"} (${versionCode(info)})", compact = true))
-        addAppInfoDivider(marginDp = 3)
-        addView(infoRow("제작", "M.G OH · J.H BAE", compact = true))
-        addAppInfoDivider(marginDp = 3)
+        addView(infoRow("앱 이름", activity.getString(R.string.app_name)))
+        addAppInfoDivider(marginDp = 4)
+        addView(infoRow("버전", "${info.versionName ?: "-"} (${versionCode(info)})"))
+        addAppInfoDivider(marginDp = 4)
+        addView(infoRow("제작", "M.G OH · J.H BAE"))
+        addAppInfoDivider(marginDp = 4)
         addView(TextView(activity).apply {
             text = "\"우리는 모두 마음 한켠에 조그만 생명이 주고 간 다정함을 품고 살아갑니다.\""
-            textSize = 10.5f
+            textSize = 11.5f
             gravity = Gravity.CENTER
             typeface = resources.getFont(R.font.pretendard)
             setTextColor(resColor(R.color.text_secondary))
-            setPadding(dp(0), dp(8), dp(0), dp(4))
+            setPadding(dp(0), dp(12), dp(0), dp(4))
         })
     }
 
@@ -1422,19 +1421,19 @@ internal class SettingsSection(private val activity: MainActivity) {
             addView(trailing)
         }
 
-    private fun infoRow(label: String, value: String, compact: Boolean = false): View =
+    private fun infoRow(label: String, value: String): View =
         LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
             orientation = LinearLayout.HORIZONTAL
-            minimumHeight = dp(if (compact) 30 else 44)
+            minimumHeight = dp(40)
             addView(TextView(context).apply {
                 text = label
-                textSize = 14f
+                textSize = 15f
                 setTextColor(resColor(R.color.text_secondary))
             }, LinearLayout.LayoutParams(0, wrap, 1f))
             addView(TextView(context).apply {
                 text = value
-                textSize = 14f
+                textSize = 15f
                 gravity = Gravity.END
                 typeface = activity.resources.getFont(R.font.d2)
                 setTextColor(resColor(R.color.text_primary))
