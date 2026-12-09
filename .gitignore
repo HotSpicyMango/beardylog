@@ -39,3 +39,6 @@ local.properties
 # Other local tool state
 /.vscode/
 /graphify-out/
+
+# Local device data snapshots (personal data, keep out of git)
+/devdata/
