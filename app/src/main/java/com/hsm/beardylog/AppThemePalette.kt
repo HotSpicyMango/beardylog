@@ -22,12 +22,13 @@ enum class AppThemePalette(
         styleRes = R.style.Theme_Beardylog,
         previewColorRes = R.color.palette_ocean_accent
     ),
-    FOREST(
-        preferenceKey = "forest",
-        displayName = "그린",
-        description = "Forest Green",
-        styleRes = R.style.Theme_Beardylog_Forest,
-        previewColorRes = R.color.palette_forest_accent
+    /** 팬톤 2027 올해의 색 Aqua Splash. */
+    AQUA(
+        preferenceKey = "aqua",
+        displayName = "2027",
+        description = "Aqua Splash",
+        styleRes = R.style.Theme_Beardylog_Aqua,
+        previewColorRes = R.color.palette_aqua_accent
     ),
     LAVENDER(
         preferenceKey = "lavender",
@@ -39,7 +40,7 @@ enum class AppThemePalette(
     ROSE(
         preferenceKey = "rose",
         displayName = "핑크",
-        description = "Rose Pink",
+        description = "Cherry Blossom",
         styleRes = R.style.Theme_Beardylog_Rose,
         previewColorRes = R.color.palette_rose_accent
     ),
@@ -49,14 +50,6 @@ enum class AppThemePalette(
         description = "Coral",
         styleRes = R.style.Theme_Beardylog_Coral,
         previewColorRes = R.color.palette_coral_accent
-    ),
-    /** 라이트 모드는 그레이, 다크 모드는 OLED용 완전한 검정 배경. */
-    SLATE(
-        preferenceKey = "slate",
-        displayName = "그레이",
-        description = "Slate",
-        styleRes = R.style.Theme_Beardylog_Slate,
-        previewColorRes = R.color.palette_slate_accent
     );
 
     companion object {

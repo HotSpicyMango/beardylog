@@ -3,11 +3,8 @@ package com.hsm.beardylog
 import android.graphics.Bitmap
 import android.graphics.Color
 
-/** 프로필 사진에서 카드에 은은하게 섞을 대표색을 뽑는다. */
+/** 프로필 사진에서 카드 테두리에 쓸 대표색을 뽑는다. */
 internal object ProfileTint {
-    /** 카드 바탕에 섞는 비율. 글자 대비가 무너지지 않을 만큼만 */
-    const val MIX = 0.3f
-
     /** 채도 높은 픽셀에 가중치를 줘 평균한다(배경의 회색·흰색에 묻히지 않게). 거의 무채색 사진이면 null. */
     fun dominantColor(photo: Bitmap): Int? {
         val small = Bitmap.createScaledBitmap(photo.copy(Bitmap.Config.ARGB_8888, false), 16, 16, true)

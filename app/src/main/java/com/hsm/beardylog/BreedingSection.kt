@@ -182,7 +182,7 @@ internal class BreedingSection(private val activity: MainActivity) {
                 view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
                 paneScroll.detail = 0
                 detailPairId = pair.id
-                activity.replaceTopContent(createContentView())
+                activity.replaceTopContentSlidingIn(createContentView())
             }
         }
         val column = LinearLayout(activity).apply {
@@ -306,10 +306,7 @@ internal class BreedingSection(private val activity: MainActivity) {
         }
         scrollView.addView(content, ViewGroup.LayoutParams(match, wrap))
 
-        if (showBack) content.addView(activity.backBar("브리딩") {
-            detailPairId = null
-            activity.replaceTopContent(createContentView())
-        })
+        if (showBack) content.addView(activity.backBar("브리딩") { activity.onBackPressedDispatcher.onBackPressed() })
 
         val parentsRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL

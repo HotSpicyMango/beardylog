@@ -193,7 +193,13 @@ class MainActivity : AppBaseActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (homeSection.closeProfileCurtain()) return
-                if (!finishTabBackPreview()) handleMainBackPressed()
+                if (finishTabBackPreview()) return
+                // 버튼(상단 '<'·3버튼 뒤로)으로 닫을 때도 개체 상세처럼 목록이 왼쪽에서 따라 들어오며 닫힌다
+                if (currentSection == MainSection.BREEDING) {
+                    startTabBackPreview()
+                    if (finishTabBackPreview()) return
+                }
+                handleMainBackPressed()
             }
 
             // 설정 하위 화면에서는 제스처를 따라 메뉴가 옆에서 밀려 들어오게 한다 (Android 14+ 예측 뒤로가기)
@@ -477,6 +483,30 @@ class MainActivity : AppBaseActivity() {
         val scrollY = (currentTopContent as? ScrollView)?.scrollY ?: 0
         replaceTopContent(content)
         (content as? ScrollView)?.restoreScrollY(scrollY)
+    }
+
+    /** 개체 상세 화면을 열 때(AppBaseActivity.onPostCreate)와 같은 전환: 새 화면은 오른쪽에서 밀려 들어오고,
+     *  이전 화면은 뒤에 남아 왼쪽으로 조금 밀려난다. 넓은 화면은 칸이 나뉘어 있어 그냥 바꾼다. */
+    internal fun replaceTopContentSlidingIn(content: View) {
+        val old = currentTopContent
+        val host = binding.blurTarget
+        if (isWide || old == null || host == null || old.width == 0) return replaceTopContent(content)
+        // 이전 화면을 같은 자리에 깔아 두려고, 화면에 보이던 위치를 host 기준 좌표로 옮긴다
+        val bounds = android.graphics.Rect(old.scrollX, old.scrollY, old.scrollX + old.width, old.scrollY + old.height)
+        host.offsetDescendantRectToMyCoords(old, bounds)
+        val width = old.width.toFloat()
+        replaceTopContent(content)
+        host.addView(old, 0, android.widget.FrameLayout.LayoutParams(old.width, old.height).apply {
+            leftMargin = bounds.left
+            topMargin = bounds.top
+        })
+        content.translationX = width
+        content.animate().translationX(0f).setDuration(PAGE_OPEN_MS).setInterpolator(pageOpenInterpolator()).start()
+        old.animate().translationX(-width * TAB_BACK_PARALLAX).setDuration(PAGE_OPEN_MS).setInterpolator(pageOpenInterpolator())
+            .withEndAction {
+                (old.parent as? ViewGroup)?.removeView(old)
+                old.translationX = 0f
+            }.start()
     }
 
     internal fun replaceTopContent(content: View) {

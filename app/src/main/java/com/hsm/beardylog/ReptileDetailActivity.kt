@@ -75,12 +75,33 @@ class ReptileDetailActivity : AppBaseActivity() {
             val hatchingText = reptile.hatchingDate?.let { "해칭일: ${LocalDate.ofEpochDay(it).format(formatter)}" }
             val adoptionText = reptile.adoptionDate?.let { "입양일: ${LocalDate.ofEpochDay(it).format(formatter)}" }
             binding.referenceDate.text = listOfNotNull(hatchingText, adoptionText).ifEmpty { listOf("${reptile.referenceDateType}: ${date.format(formatter)}") }.joinToString("\n")
+            binding.infoCard.strokeWidth = 0 // 사진이 없거나 바뀌면 테두리 없이 시작
             binding.photo.clipToOutline = true // 원형 배경 모양대로 사진을 자른다
             reptile.photoUri?.let {
                 com.bumptech.glide.Glide.with(this)
                     .load(android.net.Uri.parse(it))
                     .override(dp(128), dp(128))
                     .centerCrop()
+                    .listener(object : com.bumptech.glide.request.RequestListener<android.graphics.drawable.Drawable> {
+                        override fun onLoadFailed(
+                            e: com.bumptech.glide.load.engine.GlideException?, model: Any?,
+                            target: com.bumptech.glide.request.target.Target<android.graphics.drawable.Drawable>, isFirstResource: Boolean,
+                        ) = false
+                        override fun onResourceReady(
+                            resource: android.graphics.drawable.Drawable, model: Any,
+                            target: com.bumptech.glide.request.target.Target<android.graphics.drawable.Drawable>?,
+                            dataSource: com.bumptech.glide.load.DataSource, isFirstResource: Boolean,
+                        ): Boolean {
+                            // 홈 개체 카드와 같은 대표색을 테두리에만 입힌다(바탕은 그대로라 글자 대비 걱정이 없다)
+                            (resource as? android.graphics.drawable.BitmapDrawable)?.bitmap
+                                ?.let(ProfileTint::dominantColor)
+                                ?.let { tint ->
+                                    binding.infoCard.strokeColor = tint
+                                    binding.infoCard.strokeWidth = dp(2)
+                                }
+                            return false
+                        }
+                    })
                     .into(binding.photo)
             }
         }

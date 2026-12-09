@@ -37,6 +37,10 @@ class ReptileEditActivity : AppBaseActivity() {
     private var restoredFromState = false
     private val genderOptions: List<String>
         get() = resources.getStringArray(R.array.gender_types).toList()
+    private val speciesOptions: List<String>
+        get() = resources.getStringArray(R.array.species_types).toList()
+    private val otherSpecies: String
+        get() = speciesOptions.last()
     private val formatter = DateTimeFormatter.ofPattern("yyyy년 M월 d일")
     private data class FormState(
         val name: String,
@@ -73,6 +77,11 @@ class ReptileEditActivity : AppBaseActivity() {
         binding.nameInput.doAfterTextChanged { binding.nameInputLayout.error = null }
         binding.genderInput.setAdapter(ArrayAdapter(this, android.R.layout.simple_list_item_1, genderOptions))
         binding.genderInput.setText("미구분", false)
+        binding.speciesSelect.setAdapter(ArrayAdapter(this, android.R.layout.simple_list_item_1, speciesOptions))
+        // 화면 복원 때도 setText가 이 리스너를 거치므로 직접 입력 칸 표시 상태가 같이 복원된다.
+        binding.speciesSelect.doAfterTextChanged { text ->
+            binding.speciesInputLayout.visibility = if (text?.toString() == otherSpecies) android.view.View.VISIBLE else android.view.View.GONE
+        }
         binding.photoPreview.setOnClickListener { view ->
             view.clickHaptic()
             pickPhoto.launch("image/*")
@@ -115,7 +124,14 @@ class ReptileEditActivity : AppBaseActivity() {
             return
         }
         binding.nameInput.setText(reptile.name)
-        binding.speciesInput.setText(reptile.species)
+        when {
+            reptile.species.isBlank() -> Unit
+            reptile.species in speciesOptions.dropLast(1) -> binding.speciesSelect.setText(reptile.species, false)
+            else -> {
+                binding.speciesSelect.setText(otherSpecies, false)
+                binding.speciesInput.setText(reptile.species)
+            }
+        }
         binding.morphInput.setText(reptile.morph)
         binding.genderInput.setText(reptile.gender?.takeIf { it in genderOptions } ?: "미구분", false)
         if (reptile.hatchingDate != null || reptile.adoptionDate != null) {
@@ -192,9 +208,13 @@ class ReptileEditActivity : AppBaseActivity() {
 
     private fun hasUnsavedChanges(): Boolean = currentFormState() != initialFormState
 
+    private fun selectedSpecies(): String = binding.speciesSelect.text?.toString().let { selected ->
+        if (selected == otherSpecies) binding.speciesInput.text?.toString()?.trim().orEmpty() else selected?.takeIf { it in speciesOptions }.orEmpty()
+    }
+
     private fun currentFormState(): FormState = FormState(
         name = binding.nameInput.text?.toString()?.trim().orEmpty(),
-        species = binding.speciesInput.text?.toString()?.trim().orEmpty(),
+        species = selectedSpecies(),
         morph = binding.morphInput.text?.toString()?.trim().orEmpty(),
         gender = binding.genderInput.text?.toString().takeIf { it in genderOptions } ?: "미구분",
         hatchingDate = hatchingDate,
@@ -217,7 +237,7 @@ class ReptileEditActivity : AppBaseActivity() {
         }
         val primaryType = if (hatchingDate != null) "해칭일" else "입양일"
         val gender = binding.genderInput.text.toString().takeIf { it in genderOptions } ?: "미구분"
-        val reptile = Reptile(editing?.id ?: 0, name, binding.speciesInput.text.toString().trim(), binding.morphInput.text.toString().trim(), gender, primaryDate.toEpochDay(), primaryType, photoUri?.toString(), editing?.createdAt ?: System.currentTimeMillis()).apply {
+        val reptile = Reptile(editing?.id ?: 0, name, selectedSpecies(), binding.morphInput.text.toString().trim(), gender, primaryDate.toEpochDay(), primaryType, photoUri?.toString(), editing?.createdAt ?: System.currentTimeMillis()).apply {
             this.hatchingDate = this@ReptileEditActivity.hatchingDate?.toEpochDay()
             this.adoptionDate = this@ReptileEditActivity.adoptionDate?.toEpochDay()
             // @Update는 행 전체를 덮어쓴다. 여기서 안 옮기면 추모 프로필을 수정하는 순간

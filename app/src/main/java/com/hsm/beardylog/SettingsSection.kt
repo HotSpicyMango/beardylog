@@ -12,7 +12,6 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
@@ -21,8 +20,11 @@ import com.google.android.material.card.MaterialCardView
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.util.TypedValue
+import android.view.PixelCopy
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -261,32 +263,9 @@ internal class SettingsSection(private val activity: MainActivity) {
 
     private fun openSettingsPage(page: SettingsPage) {
         if (!activity.isWide) menuScrollY = activity.settingsScrollY
-        val menu = activity.currentTopContent
-        val host = activity.binding.blurTarget
         openPage = page
         activity.settingsScrollY = 0
-        val pageView = createContentView()
-        if (activity.isWide || menu == null || host == null || menu.width == 0) {
-            activity.replaceTopContent(pageView)
-            return
-        }
-        // One UI처럼 하위 화면이 오른쪽에서 밀려 들어오고, 메뉴는 뒤에 남아 왼쪽으로 조금 밀려난다(뒤로가기 미리보기의 반대).
-        // 메뉴를 같은 자리에 깔아 두는 좌표 계산은 onBackStarted와 같다.
-        val bounds = Rect(menu.scrollX, menu.scrollY, menu.scrollX + menu.width, menu.scrollY + menu.height)
-        host.offsetDescendantRectToMyCoords(menu, bounds)
-        val width = menu.width.toFloat()
-        activity.replaceTopContent(pageView)
-        host.addView(menu, 0, FrameLayout.LayoutParams(menu.width, menu.height).apply {
-            leftMargin = bounds.left
-            topMargin = bounds.top
-        })
-        pageView.translationX = width
-        pageView.animate().translationX(0f).setDuration(PAGE_OPEN_MS).setInterpolator(pageOpenInterpolator()).start()
-        menu.animate().translationX(-width * BACK_PARALLAX).setDuration(PAGE_OPEN_MS).setInterpolator(pageOpenInterpolator())
-            .withEndAction {
-                (menu.parent as? ViewGroup)?.removeView(menu)
-                menu.translationX = 0f
-            }.start()
+        activity.replaceTopContentSlidingIn(createContentView())
     }
 
     fun createContentView(): View {
@@ -529,6 +508,8 @@ internal class SettingsSection(private val activity: MainActivity) {
                     }
                     setOnClickListener { view ->
                         view.clickHaptic()
+                        // 시스템 뒤로가기처럼 메뉴를 먼저 뒤에 깔아, 목록이 왼쪽에서 따라 들어오며 닫히게 한다
+                        onBackStarted()
                         closeDetail()
                     }
                 }, FrameLayout.LayoutParams(dp(48), dp(48)))
@@ -675,18 +656,19 @@ internal class SettingsSection(private val activity: MainActivity) {
             addOnButtonCheckedListener { _, checkedId, isChecked ->
                 if (!isChecked || themeTransitionInProgress) return@addOnButtonCheckedListener
                 val picked = buttons.indexOfFirst { it.id == checkedId }.takeIf { it >= 0 } ?: return@addOnButtonCheckedListener
-                beginThemeTransition()
                 val mode = modes[picked].first
-                val nightNow = activity.resources.configuration.isNight()
-                val nightNext = when (mode) {
-                    AppCompatDelegate.MODE_NIGHT_YES -> true
-                    AppCompatDelegate.MODE_NIGHT_NO -> false
-                    else -> Resources.getSystem().configuration.isNight()
+                beginThemeTransition {
+                    val nightNow = activity.resources.configuration.isNight()
+                    val nightNext = when (mode) {
+                        AppCompatDelegate.MODE_NIGHT_YES -> true
+                        AppCompatDelegate.MODE_NIGHT_NO -> false
+                        else -> Resources.getSystem().configuration.isNight()
+                    }
+                    AppThemePreferences.setNightMode(activity, mode)
+                    // setDefaultNightMode는 실제 명암(uiMode)이 바뀔 때만 스스로 recreate()한다. 그때 또 부르면 두 번 다시 만들어져
+                    // 크로스페이드가 끊기고, 명암이 그대로면(예: 시스템 다크 → 다크) recreate가 없어 진행 플래그·비트맵이 남으므로 그 경우만 직접 부른다.
+                    if (nightNow == nightNext) activity.recreate()
                 }
-                AppThemePreferences.setNightMode(activity, mode)
-                // setDefaultNightMode는 실제 명암(uiMode)이 바뀔 때만 스스로 recreate()한다. 그때 또 부르면 두 번 다시 만들어져
-                // 크로스페이드가 끊기고, 명암이 그대로면(예: 시스템 다크 → 다크) recreate가 없어 진행 플래그·비트맵이 남으므로 그 경우만 직접 부른다.
-                if (nightNow == nightNext) activity.recreate()
             }
         }
     }
@@ -747,33 +729,42 @@ internal class SettingsSection(private val activity: MainActivity) {
             setOnClickListener { view ->
                 if (selected || themeTransitionInProgress) return@setOnClickListener
                 view.selectionHaptic()
-                beginThemeTransition()
-                AppThemePreferences.select(context, palette)
-                activity.recreate()
+                beginThemeTransition {
+                    AppThemePreferences.select(context, palette)
+                    activity.recreate()
+                }
             }
         }
 
     /** 테마색 전환과 화면 모드(라이트/다크/시스템) 전환 둘 다, 리크리에이트 직전 화면을 찍어뒀다가
-     *  [showPendingThemeTransition]에서 새 테마 위로 페이드아웃시키는 데 쓴다. */
-    private fun beginThemeTransition() {
+     *  [showPendingThemeTransition]에서 새 테마 위로 페이드아웃시키는 데 쓴다. 캡처가 끝난 뒤 [applyTheme]으로 테마를 바꾼다. */
+    private fun beginThemeTransition(applyTheme: () -> Unit) {
         activity.settingsScrollY = (activity.currentTopContent as? ScrollView)?.scrollY ?: activity.settingsScrollY
         themeTransitionInProgress = true
         pendingThemeTransitionBitmap?.recycle()
-        pendingThemeTransitionBitmap = captureThemeTransitionBitmap()
-    }
-
-    private fun captureThemeTransitionBitmap(): Bitmap? {
-        val decorView = activity.window.decorView
-        if (decorView.width <= 0 || decorView.height <= 0) return null
-        var bitmap: Bitmap? = null
-        return try {
-            bitmap = Bitmap.createBitmap(decorView.width, decorView.height, Bitmap.Config.ARGB_8888)
-            decorView.draw(Canvas(bitmap))
-            bitmap
-        } catch (_: Throwable) {
-            bitmap?.recycle()
-            null
+        pendingThemeTransitionBitmap = null
+        val window = activity.window
+        val decorView = window.decorView
+        if (decorView.width <= 0 || decorView.height <= 0) {
+            applyTheme()
+            return
         }
+        val bitmap = try {
+            Bitmap.createBitmap(decorView.width, decorView.height, Bitmap.Config.ARGB_8888)
+        } catch (_: Throwable) {
+            applyTheme()
+            return
+        }
+        // decorView.draw()는 하단바 BlurView의 블러·그림자를 화면과 다르게 그려, 페이드 중 하단바가 번쩍인다.
+        // PixelCopy는 실제로 화면에 나간 픽셀을 그대로 복사한다.
+        PixelCopy.request(window, bitmap, { result ->
+            if (activity.isFinishing || activity.isDestroyed) {
+                bitmap.recycle()
+                return@request
+            }
+            if (result == PixelCopy.SUCCESS) pendingThemeTransitionBitmap = bitmap else bitmap.recycle()
+            applyTheme()
+        }, Handler(Looper.getMainLooper()))
     }
 
     fun showPendingThemeTransition() {

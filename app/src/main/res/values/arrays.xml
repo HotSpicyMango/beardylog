@@ -2,4 +2,5 @@
 <resources>
     <string-array name="profile_sort_types"><item>이름순</item><item>해칭일순</item><item>입양일순</item></string-array>
     <string-array name="gender_types"><item>미구분</item><item>수컷</item><item>암컷</item></string-array>
+    <string-array name="species_types"><item>비어디드래곤</item><item>레오파드게코</item><item>크레스티드게코</item><item>볼파이톤</item><item>기타(직접 입력)</item></string-array>
 </resources>

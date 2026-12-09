@@ -28,51 +28,45 @@
     <color name="palette_ocean_text_primary">#FFEAF0F4</color>
     <color name="palette_ocean_text_secondary">#FFA9B7C2</color>
 
-    <color name="palette_forest_accent">#FF97D6AB</color>
-    <color name="palette_forest_container">#FF21452F</color>
-    <color name="palette_forest_background">#FF101712</color>
-    <color name="palette_forest_surface">#FF18221B</color>
-    <color name="palette_forest_button">#FF8FD1A4</color>
-    <color name="palette_forest_on_button">#FF0D2616</color>
-    <color name="palette_forest_text_primary">#FFE7F2EA</color>
-    <color name="palette_forest_text_secondary">#FFADC3B4</color>
-
+    <!-- 다크: 무채색에 테마색을 살짝만 섞은 바탕, 포인트(메인색·버튼)는 테마색 -->
     <color name="palette_lavender_accent">#FFD1B8F1</color>
-    <color name="palette_lavender_container">#FF45335F</color>
-    <color name="palette_lavender_background">#FF15121B</color>
-    <color name="palette_lavender_surface">#FF201A29</color>
+    <color name="palette_lavender_container">#FF393440</color>
+    <color name="palette_lavender_background">#FF1A161E</color>
+    <color name="palette_lavender_surface">#FF25212B</color>
     <color name="palette_lavender_button">#FFC9AAF0</color>
     <color name="palette_lavender_on_button">#FF2A1747</color>
-    <color name="palette_lavender_text_primary">#FFF1EAF8</color>
-    <color name="palette_lavender_text_secondary">#FFC1B4D1</color>
+    <color name="palette_lavender_text_primary">#FFEDEDED</color>
+    <color name="palette_lavender_text_secondary">#FFA8A8A8</color>
 
-    <color name="palette_rose_accent">#FFFFB1CC</color>
-    <color name="palette_rose_container">#FF5C2B40</color>
-    <color name="palette_rose_background">#FF1F1519</color>
-    <color name="palette_rose_surface">#FF2C1E24</color>
-    <color name="palette_rose_button">#FFF48FB1</color>
-    <color name="palette_rose_on_button">#FF3B1424</color>
-    <color name="palette_rose_text_primary">#FFF8E9EF</color>
-    <color name="palette_rose_text_secondary">#FFCDB1BD</color>
+    <!-- 핑크(다크): 카드·강조 배경은 연분홍과 어울리는 딥로즈, 포인트(메인색·버튼)는 체리블로썸 핑크 -->
+    <color name="palette_rose_accent">#FFFFB7C5</color>
+    <color name="palette_rose_container">#FF4D323C</color>
+    <color name="palette_rose_background">#FF1E1618</color>
+    <color name="palette_rose_surface">#FF3A2730</color>
+    <color name="palette_rose_button">#FFF9B3C2</color>
+    <color name="palette_rose_on_button">#FF4A1C2A</color>
+    <color name="palette_rose_text_primary">#FFEDEDED</color>
+    <color name="palette_rose_text_secondary">#FFA8A8A8</color>
 
+    <!-- 다크: 무채색에 테마색을 살짝만 섞은 바탕, 포인트(메인색·버튼)는 테마색 -->
     <color name="palette_coral_accent">#FFF6B39A</color>
-    <color name="palette_coral_container">#FF5D3324</color>
-    <color name="palette_coral_background">#FF1C1411</color>
-    <color name="palette_coral_surface">#FF291D18</color>
+    <color name="palette_coral_container">#FF403734</color>
+    <color name="palette_coral_background">#FF1E1816</color>
+    <color name="palette_coral_surface">#FF2B2421</color>
     <color name="palette_coral_button">#FFF3A688</color>
     <color name="palette_coral_on_button">#FF3A190C</color>
-    <color name="palette_coral_text_primary">#FFF8ECE6</color>
-    <color name="palette_coral_text_secondary">#FFD0B8AD</color>
+    <color name="palette_coral_text_primary">#FFEDEDED</color>
+    <color name="palette_coral_text_secondary">#FFA8A8A8</color>
 
-    <!-- 그레이(다크, OLED): 라이트의 반전. 완전한 검정 배경에 흰 메인색, 흰 버튼 위 글자는 검정 -->
-    <color name="palette_slate_accent">#FFF0F0F0</color>
-    <color name="palette_slate_container">#FF2A2A2A</color>
-    <color name="palette_slate_background">#FF000000</color>
-    <color name="palette_slate_surface">#FF121212</color>
-    <color name="palette_slate_button">#FFEDEDED</color>
-    <color name="palette_slate_on_button">#FF000000</color>
-    <color name="palette_slate_text_primary">#FFEDEDED</color>
-    <color name="palette_slate_text_secondary">#FF9E9E9E</color>
+    <!-- 2027(다크): 무채색 바탕. 버튼은 원래 Aqua Splash, 글자·아이콘은 채도를 낮춰 은은하게, 선택 칩은 짙은 청록 -->
+    <color name="palette_aqua_accent">#FF93C1C3</color>
+    <color name="palette_aqua_container">#FF2A3F40</color>
+    <color name="palette_aqua_background">#FF1A1A1A</color>
+    <color name="palette_aqua_surface">#FF262626</color>
+    <color name="palette_aqua_button">#FF85CED1</color>
+    <color name="palette_aqua_on_button">#FF08302F</color>
+    <color name="palette_aqua_text_primary">#FFEDEDED</color>
+    <color name="palette_aqua_text_secondary">#FFA8A8A8</color>
 
     <!-- 사진 없는 개체의 기본 이미지(무채색, 테마 무관) -->
     <color name="placeholder_eye">#FFE6E6E6</color>

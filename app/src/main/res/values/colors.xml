@@ -28,15 +28,6 @@
     <color name="palette_ocean_text_primary">#172430</color>
     <color name="palette_ocean_text_secondary">#5C6A75</color>
 
-    <color name="palette_forest_accent">#2E6A46</color>
-    <color name="palette_forest_container">#DBEDE0</color>
-    <color name="palette_forest_background">#F3F8F3</color>
-    <color name="palette_forest_surface">#FFFFFF</color>
-    <color name="palette_forest_button">#34784F</color>
-    <color name="palette_forest_on_button">#FFFFFF</color>
-    <color name="palette_forest_text_primary">#17241C</color>
-    <color name="palette_forest_text_secondary">#5A6D61</color>
-
     <color name="palette_lavender_accent">#6A4C93</color>
     <color name="palette_lavender_container">#ECE3F7</color>
     <color name="palette_lavender_background">#F9F6FC</color>
@@ -46,14 +37,15 @@
     <color name="palette_lavender_text_primary">#241C30</color>
     <color name="palette_lavender_text_secondary">#6C6280</color>
 
-    <color name="palette_rose_accent">#B5386E</color>
-    <color name="palette_rose_container">#FCE4EC</color>
-    <color name="palette_rose_background">#FFF5F8</color>
-    <color name="palette_rose_surface">#FFFFFFFF</color>
-    <color name="palette_rose_button">#C2417A</color>
-    <color name="palette_rose_on_button">#FFFFFFFF</color>
-    <color name="palette_rose_text_primary">#33202A</color>
-    <color name="palette_rose_text_secondary">#7A6370</color>
+    <!-- 핑크(라이트): 체리블로썸 핑크를 버튼에 그대로 쓰고, 글자·아이콘은 대비를 위해 짙은 체리색 -->
+    <color name="palette_rose_accent">#A3445F</color>
+    <color name="palette_rose_container">#FCE6EC</color>
+    <color name="palette_rose_background">#FFF6F8</color>
+    <color name="palette_rose_surface">#FFFFFF</color>
+    <color name="palette_rose_button">#F7B7C6</color>
+    <color name="palette_rose_on_button">#4A1C2A</color>
+    <color name="palette_rose_text_primary">#33222A</color>
+    <color name="palette_rose_text_secondary">#7A6570</color>
 
     <color name="palette_coral_accent">#A24E2E</color>
     <color name="palette_coral_container">#FBE3D8</color>
@@ -64,15 +56,15 @@
     <color name="palette_coral_text_primary">#2E1F19</color>
     <color name="palette_coral_text_secondary">#78645B</color>
 
-    <!-- 그레이(라이트): 검정 메인색에 맞춘 푸른 기 없는 무채색. 흰 카드가 배경과 구분되도록 배경을 한 톤 내림 -->
-    <color name="palette_slate_accent">#1E1E1E</color>
-    <color name="palette_slate_container">#E6E6E6</color>
-    <color name="palette_slate_background">#F3F3F3</color>
-    <color name="palette_slate_surface">#FFFFFF</color>
-    <color name="palette_slate_button">#1E1E1E</color>
-    <color name="palette_slate_on_button">#FFFFFF</color>
-    <color name="palette_slate_text_primary">#161616</color>
-    <color name="palette_slate_text_secondary">#6A6A6A</color>
+    <!-- 2027(라이트): 팬톤 2027 올해의 색 Aqua Splash(#85CED1)를 버튼에 그대로 쓰고, 글자·아이콘은 대비를 위해 짙은 청록 -->
+    <color name="palette_aqua_accent">#1C7377</color>
+    <color name="palette_aqua_container">#D9F1F2</color>
+    <color name="palette_aqua_background">#F3FAFA</color>
+    <color name="palette_aqua_surface">#FFFFFF</color>
+    <color name="palette_aqua_button">#85CED1</color>
+    <color name="palette_aqua_on_button">#0E3B3D</color>
+    <color name="palette_aqua_text_primary">#132A2B</color>
+    <color name="palette_aqua_text_secondary">#5B7071</color>
 
     <!-- 사진 없는 개체의 기본 이미지(무채색, 테마 무관) -->
     <color name="placeholder_eye">#FFFFFF</color>

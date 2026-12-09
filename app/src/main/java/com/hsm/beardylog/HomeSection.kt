@@ -190,14 +190,137 @@ internal class HomeSection(private val activity: MainActivity) {
         bindProfilePhoto(b.currentProfilePhoto, selected, showAddIcon = noProfiles, onPhoto = ::tintProfileCard)
     }
 
-    private val cardBaseColor by lazy { activity.binding.currentProfileCard.cardBackgroundColor.defaultColor }
+    private var cardTintAnimator: android.animation.ValueAnimator? = null
 
-    /** 사진의 대표색을 카드 바탕에 살짝 섞는다. 사진이 없으면 원래 색. */
+    /** 개체를 골랐을 때 다음 테두리 색은 한꺼번에 바뀌지 않고 아래에서 차오른다. */
+    private var sweepNextTint = false
+
+    /** 사진의 대표색을 카드 테두리에 입힌다. 바탕은 그대로라 글자 대비 걱정이 없다. 사진이 없으면 테두리 없음. */
     private fun tintProfileCard(photo: android.graphics.Bitmap?) {
+        val card = activity.binding.currentProfileCard
         val tint = photo?.let { ProfileTint.dominantColor(it) }
-        activity.binding.currentProfileCard.setCardBackgroundColor(
-            if (tint == null) cardBaseColor else androidx.core.graphics.ColorUtils.blendARGB(cardBaseColor, tint, ProfileTint.MIX)
-        )
+        cardTintAnimator?.cancel()
+        val sweep = sweepNextTint && tint != null
+        sweepNextTint = false
+        if (sweep) {
+            sweepCardStroke(tint!!)
+            return
+        }
+        // 없던 테두리는 투명에서 나타나고, 없어지는 테두리는 투명으로 사라진다
+        val from = if (card.strokeWidth > 0) card.strokeColor else androidx.core.graphics.ColorUtils.setAlphaComponent(tint ?: 0, 0)
+        val to = tint ?: androidx.core.graphics.ColorUtils.setAlphaComponent(from, 0)
+        card.strokeWidth = dp(CARD_STROKE_DP)
+        cardTintAnimator = android.animation.ValueAnimator.ofArgb(from, to).apply {
+            duration = SELECT_ANIM_MS
+            addUpdateListener {
+                card.strokeColor = it.animatedValue as Int
+                syncDetailButton(it.animatedValue as Int)
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    card.strokeColor = to
+                    syncDetailButton(to)
+                    if (tint == null) card.strokeWidth = 0
+                }
+            })
+            start()
+        }
+    }
+
+    /** '상세 보기' 버튼 바탕에 카드 테두리 색을 연하게 깐다. 카드 테두리가 투명한 만큼 보조 글자색이 비친다(사진 없는 개체는 연회색). */
+    private fun syncDetailButton(cardStroke: Int) {
+        val fallback = activity.appColor(R.color.text_secondary)
+        val color = androidx.core.graphics.ColorUtils.compositeColors(cardStroke, fallback)
+        val night = (activity.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        // 테두리와 같은 색을 쓴다. 어두운 카드 위에서는 연하게 깔면 탁해지므로 더 진하게 깐다
+        activity.binding.selectedProfileDetailButton.backgroundTintList = android.content.res.ColorStateList.valueOf(
+            androidx.core.graphics.ColorUtils.setAlphaComponent(color, if (night) DETAIL_BUTTON_NIGHT_ALPHA else DETAIL_BUTTON_ALPHA))
+    }
+
+    /** 새 색 테두리가 카드 아래에서 위로 부드러운 경계를 두고 차올라 이전 테두리를 덮는다. */
+    private fun sweepCardStroke(to: Int) {
+        val card = activity.binding.currentProfileCard
+        val layer = card.getChildAt(0)
+        val width = dp(CARD_STROKE_DP).toFloat()
+        val old = if (card.strokeWidth > 0) card.strokeColor else null
+        card.strokeWidth = 0 // 바뀌는 동안은 아래 그림이 이전·새 테두리를 함께 그린다
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = width
+        }
+        val clear = androidx.core.graphics.ColorUtils.setAlphaComponent(to, 0)
+        var progress = 0f
+        val sweep = object : android.graphics.drawable.Drawable() {
+            override fun draw(canvas: android.graphics.Canvas) {
+                val w = bounds.width().toFloat()
+                val h = bounds.height().toFloat()
+                val inset = width / 2
+                val r = (card.radius - inset).coerceAtLeast(0f)
+                if (old != null) {
+                    paint.shader = null
+                    paint.color = old
+                    canvas.drawRoundRect(inset, inset, w - inset, h - inset, r, r, paint)
+                }
+                val edge = h * 0.6f // 경계를 넓게 흐려 선이 끊겨 보이지 않게
+                val top = h - (h + edge) * progress
+                paint.color = android.graphics.Color.BLACK // 셰이더 색이 그대로 나오게 불투명으로
+                paint.shader = android.graphics.LinearGradient(0f, top, 0f, top + edge, clear, to, android.graphics.Shader.TileMode.CLAMP)
+                canvas.drawRoundRect(inset, inset, w - inset, h - inset, r, r, paint)
+            }
+            override fun setAlpha(alpha: Int) = Unit
+            override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) = Unit
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+        }
+        layer.background = sweep
+        cardTintAnimator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = SWEEP_ANIM_MS
+            interpolator = android.view.animation.DecelerateInterpolator()
+            val buttonFrom = old ?: clear
+            addUpdateListener {
+                progress = it.animatedValue as Float
+                sweep.invalidateSelf()
+                syncDetailButton(androidx.core.graphics.ColorUtils.blendARGB(buttonFrom, to, progress))
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                // 취소돼도 끝 색으로 맞춰 두어야 다음 전환이 올바른 색에서 시작한다
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    card.strokeColor = to
+                    syncDetailButton(to)
+                    card.strokeWidth = dp(CARD_STROKE_DP)
+                    if (layer.background === sweep) layer.background = null
+                }
+            })
+            start()
+        }
+    }
+
+    /** 카드 뒤에 오는 것들을 화면 순서대로 모은다(넓은 화면은 카드 옆 칸·아래 줄까지 덩어리째). */
+    private fun viewsBelowCard(): List<View> {
+        val below = mutableListOf<View>()
+        var node: View = activity.binding.currentProfileCard
+        while (node.parent !is androidx.core.widget.NestedScrollView) {
+            val parent = node.parent as? android.view.ViewGroup ?: break
+            for (i in parent.indexOfChild(node) + 1 until parent.childCount) {
+                parent.getChildAt(i).takeIf { it.visibility == View.VISIBLE }?.let(below::add)
+            }
+            node = parent
+        }
+        return below
+    }
+
+    /** 개체를 고른 직후: 아래 내용이 위에서부터 차례로 올라와 "이 선택으로 아래가 바뀌었다"를 보여준다. */
+    private fun playSelectionAnimation() {
+        val interpolator = android.view.animation.DecelerateInterpolator()
+        viewsBelowCard().forEachIndexed { index, view ->
+            view.animate().cancel()
+            view.alpha = 0f
+            view.translationY = dp(12).toFloat()
+            view.animate().alpha(1f).translationY(0f)
+                .setStartDelay(SELECT_ANIM_FIRST_DELAY_MS + index * SELECT_ANIM_STAGGER_MS)
+                .setDuration(SELECT_ANIM_MS).setInterpolator(interpolator).start()
+        }
     }
 
     private fun profileMeta(reptile: Reptile): String = buildList {
@@ -214,7 +337,8 @@ internal class HomeSection(private val activity: MainActivity) {
         if (image.tag == key) return
         image.tag = key
         Glide.with(activity).clear(image)
-        onPhoto?.invoke(null)
+        // 불러올 사진이 있으면 그 사진이 준비될 때 색을 바꾼다(원래 색을 거쳐 깜빡이지 않게)
+        if (showAddIcon || reptile?.photoUri == null) onPhoto?.invoke(null)
         image.clipToOutline = true
         if (showAddIcon) {
             image.background = activity.getDrawable(R.drawable.bg_profile_add_circle)
@@ -239,7 +363,10 @@ internal class HomeSection(private val activity: MainActivity) {
                         override fun onLoadFailed(
                             e: com.bumptech.glide.load.engine.GlideException?, model: Any?,
                             target: com.bumptech.glide.request.target.Target<android.graphics.drawable.Drawable>, isFirstResource: Boolean,
-                        ) = false
+                        ): Boolean {
+                            onPhoto(null)
+                            return false
+                        }
                         override fun onResourceReady(
                             resource: android.graphics.drawable.Drawable, model: Any,
                             target: com.bumptech.glide.request.target.Target<android.graphics.drawable.Drawable>?,
@@ -275,6 +402,8 @@ internal class HomeSection(private val activity: MainActivity) {
 
     /** 열려 있는 개체 선택 커튼. 닫혀 있으면 null. */
     private var curtain: ProfileCurtain? = null
+    /** 닫히는 중인 커튼. 커튼이 아래 내용의 흐림을 되돌리는 동안 선택 애니메이션이 겹치지 않게 닫힌 뒤로 미룬다 */
+    private var closingCurtain: ProfileCurtain? = null
 
     private fun toggleProfileCurtain() {
         curtain?.let { it.close(); return }
@@ -327,6 +456,8 @@ internal class HomeSection(private val activity: MainActivity) {
      * 폰·태블릿, 개체 수와 상관없이 같은 방식이며, 넘치면 펼친 영역 안에서만 스크롤된다.
      */
     private inner class ProfileCurtain {
+        /** 다 닫힌 뒤 한 번 실행한다 */
+        var onClosed: (() -> Unit)? = null
         private val card = activity.binding.currentProfileCard
         private val container = activity.binding.inlineProfilePicker
         private val cardParams = card.layoutParams as android.view.ViewGroup.MarginLayoutParams
@@ -472,6 +603,7 @@ internal class HomeSection(private val activity: MainActivity) {
             if (closing) return
             closing = true
             curtain = null
+            closingCurtain = this
             activity.currentFocus?.let { focused ->
                 (activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
                     .hideSoftInputFromWindow(focused.windowToken, 0)
@@ -487,6 +619,8 @@ internal class HomeSection(private val activity: MainActivity) {
                 unclipped.forEach { it.clipChildren = true }
                 unclipped.clear()
                 dimmed.clear()
+                if (closingCurtain === this) closingCurtain = null
+                onClosed?.invoke()
             }
         }
 
@@ -500,7 +634,7 @@ internal class HomeSection(private val activity: MainActivity) {
             animator?.cancel()
             val from = container.layoutParams.height.coerceAtLeast(0)
             val fromDim = dimmed.firstOrNull()?.alpha ?: 1f
-            val toDim = if (target > 0) CURTAIN_DIM_ALPHA else 1f
+            val below = viewsBelowCard()
             val fromLevel = profileChevron.level
             val toLevel = if (target > 0) 10000 else 0
             animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
@@ -509,7 +643,12 @@ internal class HomeSection(private val activity: MainActivity) {
                 addUpdateListener {
                     val t = it.animatedValue as Float
                     setHeight((from + (target - from) * t).toInt())
-                    dimmed.forEach { view -> view.alpha = fromDim + (toDim - fromDim) * t }
+                    // 개체를 골라 닫힐 때(onClosed 있음)는 아래 내용을 감춰 두었다가 선택 애니메이션이 차례로 띄운다
+                    val hideBelow = target == 0 && onClosed != null
+                    dimmed.forEach { view ->
+                        val toDim = if (target > 0) CURTAIN_DIM_ALPHA else if (hideBelow && view in below) 0f else 1f
+                        view.alpha = fromDim + (toDim - fromDim) * t
+                    }
                     profileChevron.level = (fromLevel + (toLevel - fromLevel) * t).toInt()
                 }
                 addListener(object : android.animation.AnimatorListenerAdapter() {
@@ -539,7 +678,9 @@ internal class HomeSection(private val activity: MainActivity) {
         if (activity.selectedReptileId == reptile.id) return
         activity.selectedReptileId = reptile.id
         activity.appSettings.lastSelectedProfileId = reptile.id
+        sweepNextTint = true
         renderDashboard()
+        closingCurtain?.let { it.onClosed = ::playSelectionAnimation } ?: playSelectionAnimation()
     }
 
     /** 개체 선택 커튼의 격자. beforeAction은 칸을 누를 때 먼저 실행된다(커튼 닫기). */
@@ -818,6 +959,13 @@ internal class HomeSection(private val activity: MainActivity) {
     companion object {
         private const val NOTICE_URL = "https://raw.githubusercontent.com/HotSpicyMango/beardylog/master/notice.txt"
         private const val PROFILE_CELL_MIN_WIDTH_DP = 76
+        private const val SELECT_ANIM_MS = 280L
+        private const val SWEEP_ANIM_MS = 520L
+        private const val CARD_STROKE_DP = 2
+        private const val DETAIL_BUTTON_NIGHT_ALPHA = 102 // 약 40%
+        private const val DETAIL_BUTTON_ALPHA = 51 // 약 20%: 글자 대비를 해치지 않을 만큼 연하게
+        private const val SELECT_ANIM_FIRST_DELAY_MS = 80L
+        private const val SELECT_ANIM_STAGGER_MS = 45L
         /** M3 바텀시트 최대 폭(640dp). 태블릿에서 칸 수를 이 폭 기준으로 센다. */
         private const val PROFILE_SEARCH_THRESHOLD = 8
         private const val CURTAIN_OPEN_MS = 280L
