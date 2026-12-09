@@ -383,10 +383,10 @@ internal class SettingsSection(private val activity: MainActivity) {
     private fun settingsMenuRow(page: SettingsPage, selected: Boolean): View = LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = dp(72)
+        minimumHeight = dp(64)
         // 넓은 화면은 선택 강조 배경이 글자에 붙지 않도록 좌우 여백을 준다
         val sidePadding = if (activity.isWide) dp(12) else 0
-        setPadding(sidePadding, dp(10), sidePadding, dp(10))
+        setPadding(sidePadding, dp(8), sidePadding, dp(8))
         isClickable = true
         isFocusable = true
         if (selected) {
@@ -1458,9 +1458,23 @@ internal class SettingsSection(private val activity: MainActivity) {
     private fun settingsCard(verticalPaddingDp: Int = 16, content: LinearLayout.() -> Unit): View =
         (activity.settingsCard(verticalPaddingDp, content) as MaterialCardView).apply {
             val list = getChildAt(0) as LinearLayout
-            list.setPadding(dp(CARD_SIDE_PADDING_DP), dp(verticalPaddingDp), dp(CARD_SIDE_PADDING_DP), dp(verticalPaddingDp))
-            list.bleedPressableRows(dp(CARD_SIDE_PADDING_DP), dp(verticalPaddingDp))
+            // 카드 안 위아래 여백을 살짝 줄인다: 카드 여백에서 먼저 빼고, 모자라면 첫/끝 행에서 뺀다
+            val edge = (verticalPaddingDp - CARD_EDGE_TRIM_DP).coerceAtLeast(0)
+            val rowTrim = dp((CARD_EDGE_TRIM_DP - verticalPaddingDp).coerceAtLeast(0))
+            if (rowTrim > 0 && list.childCount > 0) {
+                list.getChildAt(0).trimEdge(top = rowTrim, bottom = 0)
+                list.getChildAt(list.childCount - 1).trimEdge(top = 0, bottom = rowTrim)
+            }
+            list.setPadding(dp(CARD_SIDE_PADDING_DP), dp(edge), dp(CARD_SIDE_PADDING_DP), dp(edge))
+            list.bleedPressableRows(dp(CARD_SIDE_PADDING_DP), dp(edge))
         }
+
+    private fun View.trimEdge(top: Int, bottom: Int) {
+        val t = top.coerceAtMost(paddingTop)
+        val b = bottom.coerceAtMost(paddingBottom)
+        setPadding(paddingLeft, paddingTop - t, paddingRight, paddingBottom - b)
+        minimumHeight = (minimumHeight - t - b).coerceAtLeast(0)
+    }
 
     private fun LinearLayout.addAppInfoDivider(marginDp: Int = 6, startInsetDp: Int = 0) {
         addView(View(context).apply {
@@ -1664,6 +1678,7 @@ internal class SettingsSection(private val activity: MainActivity) {
         const val VERSION_CODE_SHOW_MS = 700L
         /** One UI 카드 안 글자 시작선. */
         const val CARD_SIDE_PADDING_DP = 18
+        const val CARD_EDGE_TRIM_DP = 3
         /** 스크롤이 멈췄는지 확인하는 간격 */
         const val SNAP_CHECK_MS = 60L
         const val KEY_SETTINGS_PAGE = "settings_page"
