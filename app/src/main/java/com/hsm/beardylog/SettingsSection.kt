@@ -42,6 +42,7 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
 import androidx.appcompat.app.AppCompatDelegate
 import com.google.android.material.button.MaterialButton
@@ -137,7 +138,16 @@ internal class SettingsSection(private val activity: MainActivity) {
         val action = pendingDriveAction ?: return
         val data = result.data
         if (result.resultCode != android.app.Activity.RESULT_OK || data == null) {
-            finishDriveAction("Google Drive 연결을 취소했어요")
+            // 동의 화면이 오류(서명 불일치 등)로 닫혀도 RESULT_CANCELED로 온다. data에 상태가 있으면 실제 오류를 보여준다.
+            val error = data?.let {
+                runCatching { Identity.getAuthorizationClient(activity).getAuthorizationResultFromIntent(it) }
+                    .exceptionOrNull() as? ApiException
+            }
+            if (error != null && error.statusCode != CommonStatusCodes.CANCELED) {
+                failDriveAction(error)
+            } else {
+                finishDriveAction("Google Drive 연결을 취소했어요")
+            }
             return
         }
         try {
