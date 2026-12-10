@@ -42,3 +42,6 @@ local.properties
 
 # Local device data snapshots (personal data, keep out of git)
 /devdata/
+
+# 개발용 폰 데이터 덤프
+/phone-*/
