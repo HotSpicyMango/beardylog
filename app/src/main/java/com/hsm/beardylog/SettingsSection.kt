@@ -1108,9 +1108,11 @@ internal class SettingsSection(private val activity: MainActivity) {
         driveBackupStatusText?.text = "백업 중…"
         activity.lifecycleScope.launch {
             runCatching {
-                withContext(Dispatchers.IO) { profileBackupManager.upload(accessToken) }
+                withContext(Dispatchers.IO) {
+                    // 화면이 다시 만들어져 코루틴이 취소돼도 업로드는 끝나므로, 성공 기록은 여기서 남긴다.
+                    profileBackupManager.upload(accessToken).also { activity.appSettings.lastDriveBackupAt = it.createdAt }
+                }
             }.onSuccess { result ->
-                activity.appSettings.lastDriveBackupAt = result.createdAt
                 val photoMessage = when {
                     result.skippedPhotoCount > 0 -> ", 사진 ${result.skippedPhotoCount}개 제외"
                     result.photoCount > 0 -> ", 사진 ${result.photoCount}개"

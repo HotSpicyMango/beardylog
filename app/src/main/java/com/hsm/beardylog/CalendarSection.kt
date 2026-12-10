@@ -84,12 +84,23 @@ internal class CalendarSection(private val activity: MainActivity) {
     }
 
     fun save(outState: Bundle) {
+        // 입력 칸은 코드로 만들어 뷰 상태 복원이 안 된다. 재생성(회전·테마 변경) 전에 저장해 둔다.
+        saveOpenDetailChanges()
         calendarState.save(outState)
     }
 
     fun leave() {
+        saveOpenDetailChanges()
         calendarState.leave()
         calendarDetailEditor = null
+    }
+
+    /** 탭 전환·화면 재생성처럼 저장 여부를 물을 수 없는 경로에서 입력 중인 내용을 잃지 않게 한다. */
+    private fun saveOpenDetailChanges() {
+        val e = calendarDetailEditor ?: return
+        if (hasUnsavedCalendarDetailChanges(e.date, e.taskChecks, e.hospitalInput, e.medicineInput, e.memoInput)) {
+            saveCalendarDetail(e.date, e.taskChecks, e.hospitalInput, e.medicineInput, e.memoInput)
+        }
     }
 
     /** 앱을 켜 둔 채 자정을 넘기면 '오늘' 강조와 오늘 버튼이 어제에 머문다. 날짜가 바뀐 뒤 돌아왔을 때만 다시 그린다.

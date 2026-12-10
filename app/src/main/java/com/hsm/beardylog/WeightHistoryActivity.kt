@@ -240,8 +240,12 @@ class WeightHistoryActivity : AppBaseActivity() {
     ) {
         sheetBinding.saveButton.isEnabled = false
         lifecycleScope.launch {
-            val existing = withContext(Dispatchers.IO) {
-                database.weightRecordDao().findForDate(reptileId, selectedDate.toEpochDay())
+            val existing = runCatching {
+                withContext(Dispatchers.IO) { database.weightRecordDao().findForDate(reptileId, selectedDate.toEpochDay()) }
+            }.getOrElse {
+                sheetBinding.saveButton.isEnabled = true
+                showBriefToast("무게 기록을 저장하지 못했어요")
+                return@launch
             }
             if (existing != null && existing.id != editing?.id) {
                 sheetBinding.saveButton.isEnabled = true

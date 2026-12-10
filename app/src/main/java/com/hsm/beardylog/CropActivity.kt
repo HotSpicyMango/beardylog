@@ -85,12 +85,11 @@ class CropActivity : AppBaseActivity() {
                     }
                 }
             }.onSuccess { output ->
-                cropped.recycle()
+                // recycle하지 않는다: 자를 영역이 사진 전체면 createBitmap이 화면에 그리는 비트맵을 그대로 돌려준다.
                 binding.saveCropButton.confirmHaptic()
                 setResult(RESULT_OK, intent.putExtra(EXTRA_RESULT_URI, Uri.fromFile(output).toString()))
                 finish()
             }.onFailure {
-                cropped.recycle()
                 binding.saveCropButton.isEnabled = true
                 binding.saveCropButton.rejectHaptic()
                 showBriefToast("사진을 저장하지 못했어요")

@@ -611,8 +611,8 @@ class ProfileBackupManager(
     private fun readPhotoReference(value: JSONObject, archive: ZipFile?, label: String): BackupPhoto? {
         if (archive != null) {
             val name = value.nullableString("photoEntry") ?: return null
-            val entry = archive.getEntry(name)
-                ?: throw InvalidBackupException("백업에 없는 $label 를 가리키고 있어요")
+            // 백업 때 원본이 없어 건너뛴 사진도 manifest에는 이름이 남는다. 사진 한 장 때문에 백업 전체를 버리지 않는다.
+            val entry = archive.getEntry(name) ?: return null
             return BackupPhoto.Entry(archive, entry)
         }
         if (!value.has("photo") || value.isNull("photo")) return null

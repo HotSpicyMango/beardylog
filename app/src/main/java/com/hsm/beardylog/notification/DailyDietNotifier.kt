@@ -51,7 +51,7 @@ internal object DailyDietNotifier {
 
         val notification = NotificationCompat.Builder(context, AppNotificationChannel.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_nav_calendar)
-            .setContentTitle("오늘의 식단")
+            .setContentTitle(if (perDateLines.size == 1 && perDateLines[0].first == today) "오늘의 식단" else "식단 일정")
             .setContentText(summary)
             .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
             .setContentIntent(openAppPendingIntent(context, NotificationIds.TODAY_DIET, MainSection.HOME))

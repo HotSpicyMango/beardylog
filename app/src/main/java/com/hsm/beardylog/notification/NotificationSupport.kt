@@ -34,7 +34,8 @@ internal fun notifyIfPermitted(context: Context, notificationId: Int, notificati
  *  최근에 만든 알림의 목적지로 잘못 이동하게 된다. */
 internal fun openAppPendingIntent(context: Context, requestCode: Int, section: MainSection): PendingIntent {
     val intent = Intent(context, MainActivity::class.java).apply {
-        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        // SINGLE_TOP: 떠 있는 메인을 새로 만들지 않고 onNewIntent로 탭만 옮긴다
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         putExtra(MainActivity.EXTRA_OPEN_SECTION, section.name)
     }
     return PendingIntent.getActivity(

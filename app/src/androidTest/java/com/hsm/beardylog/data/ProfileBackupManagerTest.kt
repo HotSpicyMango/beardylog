@@ -122,6 +122,22 @@ class ProfileBackupManagerTest {
         }
     }
 
+    /** 원본 사진이 사라져 백업에서 빠졌어도, 그 백업은 사진 없이 복원돼야 한다. */
+    @Test
+    fun missingPhotoIsSkippedInsteadOfBreakingRestore() {
+        seedProfile(LocalDate.of(2026, 8, 26), File(context.cacheDir, "never-written.jpg"))
+        assertEquals(1, backupManager.writeArchive(archive).skippedPhotoCount)
+
+        database.reptileDao().deleteAll()
+        val preview = backupManager.previewArchive(archive)
+        try {
+            assertEquals(1, backupManager.restore(preview).profileCount)
+        } finally {
+            preview.close()
+        }
+        assertEquals(null, database.reptileDao().all().single().photoUri)
+    }
+
     /** 복원을 반복해도 사진 파일이 쌓이지 않아야 한다. 복원이 만든 고아는 언제나 방금 생긴 파일이라
      *  유예를 두고 훑으면 하나도 안 지워지고, 사용자에게는 '복원할수록 앱 용량이 는다'로 보인다. */
     @Test

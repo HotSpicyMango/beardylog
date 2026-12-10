@@ -8,13 +8,12 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
-import android.media.ExifInterface
 import android.net.Uri
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
-import java.io.ByteArrayInputStream
+import com.hsm.beardylog.data.PhotoScaler
 import kotlin.math.max
 import kotlin.math.min
 
@@ -147,27 +146,7 @@ class SquareCropView @JvmOverloads constructor(context: Context, attrs: Attribut
                 bytes, 0, bytes.size,
                 BitmapFactory.Options().apply { inSampleSize = sampleSize }
             ) ?: return null
-            val orientation = ByteArrayInputStream(bytes).use {
-                ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-            }
-            return applyExifOrientation(decoded, orientation)
-        }
-
-        private fun applyExifOrientation(source: Bitmap, orientation: Int): Bitmap {
-            val matrix = Matrix()
-            when (orientation) {
-                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
-                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
-                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f)
-                ExifInterface.ORIENTATION_TRANSPOSE -> { matrix.setRotate(90f); matrix.postScale(-1f, 1f) }
-                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
-                ExifInterface.ORIENTATION_TRANSVERSE -> { matrix.setRotate(-90f); matrix.postScale(-1f, 1f) }
-                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(-90f)
-                else -> return source
-            }
-            return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true).also {
-                if (it !== source) source.recycle()
-            }
+            return PhotoScaler.exifOriented(decoded, bytes)
         }
     }
 }

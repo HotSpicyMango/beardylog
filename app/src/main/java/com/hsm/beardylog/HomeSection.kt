@@ -774,7 +774,9 @@ internal class HomeSection(private val activity: MainActivity) {
     internal fun loadWeightHistory(reptileId: Long) {
         weightLoadedReptileId = reptileId
         activity.lifecycleScope.launch {
-            val records = withContext(Dispatchers.IO) { activity.database.weightRecordDao().allForReptile(reptileId) }
+            val records = runCatching {
+                withContext(Dispatchers.IO) { activity.database.weightRecordDao().allForReptile(reptileId) }
+            }.getOrNull() ?: return@launch
             if (activity.selectedReptileId != reptileId) return@launch
             val period = WeightChartPreferences.homePeriod(activity)
             val cutoff = period.cutoffEpochDay()

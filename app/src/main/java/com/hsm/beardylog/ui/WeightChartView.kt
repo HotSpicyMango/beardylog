@@ -153,8 +153,9 @@ class WeightChartView @JvmOverloads constructor(context: Context, attrs: Attribu
             val gap = 8f * density
             var nextLabelLeft = Float.MAX_VALUE
             for (index in minOf(xLabels.lastIndex, values.lastIndex) downTo 0) {
-                val x = pointX(index, left, right)
                 val half = labelPaint.measureText(xLabels[index]) / 2f
+                // 양 끝 점의 라벨이 뷰 밖으로 반쯤 나가 잘리지 않도록 안쪽으로 당긴다.
+                val x = pointX(index, left, right).coerceIn(half, (width - half).coerceAtLeast(half))
                 if (x + half + gap > nextLabelLeft) continue
                 canvas.drawText(xLabels[index], x, height - paddingBottom.toFloat() - 2f * density, labelPaint)
                 nextLabelLeft = x - half

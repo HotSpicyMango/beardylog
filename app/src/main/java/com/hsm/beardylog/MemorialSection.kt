@@ -279,7 +279,9 @@ internal class MemorialSection(private val activity: MainActivity) {
         val albumSection = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         content.addView(albumSection, LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(16) })
         activity.lifecycleScope.launch {
-            val albumPhotos = withContext(Dispatchers.IO) { activity.database.memorialPhotoDao().forReptile(reptile.id) }
+            val albumPhotos = runCatching {
+                withContext(Dispatchers.IO) { activity.database.memorialPhotoDao().forReptile(reptile.id) }
+            }.getOrNull() ?: return@launch
             if (memorialDetailId == reptile.id) {
                 albumSection.removeAllViews()
                 albumSection.addView(memorialAlbumPreview(reptile, albumPhotos))

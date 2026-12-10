@@ -83,7 +83,8 @@ class MainActivity : AppBaseActivity() {
         setupDataLayer()
         homeSection.setup()
         setupBottomNavigation(savedInstanceState)
-        if (isUpdateCheckEnabled()) settingsSection.checkForUpdate()
+        // 회전·테마 변경으로 다시 만들어질 때마다 업데이트 창이 또 뜨지 않게 처음 실행 때만 확인한다
+        if (savedInstanceState == null && isUpdateCheckEnabled()) settingsSection.checkForUpdate()
         settingsSection.showPendingThemeTransition()
         observeProfiles()
         requestNotificationPermissionIfNeeded()

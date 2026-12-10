@@ -150,9 +150,13 @@ class ReptileDetailActivity : AppBaseActivity() {
                     }
                     lifecycleScope.launch {
                         runCatching {
-                            viewModel.updateAndWait(updated)
                             withContext(Dispatchers.IO) {
-                                AppDatabase.getInstance(applicationContext).clearActivityRecordsForReptile(reptile.id)
+                                // 사망일 저장과 일정 삭제 중 하나만 되면 추억 프로필에 식단 알림이 계속 온다.
+                                val database = AppDatabase.getInstance(applicationContext)
+                                database.runInTransaction {
+                                    database.reptileDao().update(updated)
+                                    database.clearActivityRecordsForReptile(reptile.id)
+                                }
                             }
                         }.onSuccess {
                             dialog.dismiss()
