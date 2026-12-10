@@ -1402,15 +1402,6 @@ internal class SettingsSection(private val activity: MainActivity) {
         })
         addAppInfoDivider(marginDp = 0)
         addView(infoRow("제작", "M.G OH · J.H BAE"))
-        addAppInfoDivider(marginDp = 0)
-        addView(TextView(activity).apply {
-            text = "\"우리는 모두 마음 한켠에 조그만 생명이 주고 간 다정함을 품고 살아갑니다.\""
-            textSize = 11.5f
-            gravity = Gravity.CENTER
-            typeface = resources.getFont(R.font.pretendard)
-            setTextColor(resColor(R.color.text_secondary))
-            setPadding(dp(0), dp(10), dp(0), dp(4))
-        })
     }
 
     private fun settingRow(title: String, subtitle: String, trailing: View): View =

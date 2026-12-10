@@ -1,5 +1,6 @@
 package com.hsm.beardylog.ui
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
@@ -14,8 +15,10 @@ import android.view.MotionEvent
 import android.view.View
 import androidx.core.graphics.ColorUtils
 import com.hsm.beardylog.appColor
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 class WeightChartView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
     private val density = resources.displayMetrics.density
@@ -61,9 +64,20 @@ class WeightChartView @JvmOverloads constructor(context: Context, attrs: Attribu
     private var xLabels: List<String> = emptyList()
     private var epochDays: List<Long> = emptyList()
     private var selectedIndex: Int? = null
+    private var pulse = 0f
+    private var pulseAnimator: ValueAnimator? = null
 
     /** [days]는 각 값의 기록일(epochDay). 주면 x 간격이 실제 날짜 간격을 따른다. */
     fun setValues(next: List<Float>, labels: List<String> = emptyList(), days: List<Long> = emptyList()) {
+        // 처음 그릴 때나 화면 복귀로 같은 값을 다시 넣을 때는 조용히, 최신 기록이 바뀐 때만 최신 점을 한 번 튀게 한다.
+        if (values.isNotEmpty() && next.isNotEmpty() && (next.last() != values.last() || days.lastOrNull() != epochDays.lastOrNull())) {
+            pulseAnimator?.cancel()
+            pulseAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 450L
+                addUpdateListener { pulse = it.animatedValue as Float; invalidate() }
+                start()
+            }
+        }
         values = next
         xLabels = labels
         epochDays = days
@@ -131,8 +145,9 @@ class WeightChartView @JvmOverloads constructor(context: Context, attrs: Attribu
             val y = scale.yFor(value, top, bottom)
             when {
                 index == selected || index == values.lastIndex -> {
-                    canvas.drawCircle(x, y, 8f * density, selectedRingPaint)
-                    canvas.drawCircle(x, y, 6f * density, pointPaint)
+                    val bump = if (index == values.lastIndex) 1f + 0.6f * sin(PI.toFloat() * pulse) else 1f
+                    canvas.drawCircle(x, y, 8f * density * bump, selectedRingPaint)
+                    canvas.drawCircle(x, y, 6f * density * bump, pointPaint)
                 }
                 !crowded -> canvas.drawCircle(x, y, 4.5f * density, pointPaint)
             }
