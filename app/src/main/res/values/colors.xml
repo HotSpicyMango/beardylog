@@ -56,15 +56,25 @@
     <color name="palette_coral_text_primary">#2E1F19</color>
     <color name="palette_coral_text_secondary">#78645B</color>
 
-    <!-- 2027(라이트): 팬톤 2027 올해의 색 Aqua Splash(#85CED1)를 버튼에 그대로 쓰고, 글자·아이콘은 대비를 위해 짙은 청록 -->
-    <color name="palette_aqua_accent">#1C7377</color>
-    <color name="palette_aqua_container">#D9F1F2</color>
-    <color name="palette_aqua_background">#F3FAFA</color>
+    <!-- 2027(라이트): 하늘색(#97B4D6)을 버튼에 쓰고, 글자·아이콘은 대비를 위해 짙은 블루 -->
+    <color name="palette_aqua_accent">#3E5F86</color>
+    <color name="palette_aqua_container">#E1EAF4</color>
+    <color name="palette_aqua_background">#F4F7FB</color>
     <color name="palette_aqua_surface">#FFFFFF</color>
-    <color name="palette_aqua_button">#85CED1</color>
-    <color name="palette_aqua_on_button">#0E3B3D</color>
-    <color name="palette_aqua_text_primary">#132A2B</color>
-    <color name="palette_aqua_text_secondary">#5B7071</color>
+    <color name="palette_aqua_button">#97B4D6</color>
+    <color name="palette_aqua_on_button">#15293F</color>
+    <color name="palette_aqua_text_primary">#16202B</color>
+    <color name="palette_aqua_text_secondary">#5B6878</color>
+
+    <!-- 시스템 색상: Android 12+는 values-v31 / values-night-v31에서 배경화면 색으로 덮는다. 그 아래 버전은 기본 팔레트를 쓴다(설정에서도 숨김) -->
+    <color name="palette_system_accent">@color/palette_ocean_accent</color>
+    <color name="palette_system_container">@color/palette_ocean_container</color>
+    <color name="palette_system_background">@color/palette_ocean_background</color>
+    <color name="palette_system_surface">@color/palette_ocean_surface</color>
+    <color name="palette_system_button">@color/palette_ocean_button</color>
+    <color name="palette_system_on_button">@color/palette_ocean_on_button</color>
+    <color name="palette_system_text_primary">@color/palette_ocean_text_primary</color>
+    <color name="palette_system_text_secondary">@color/palette_ocean_text_secondary</color>
 
     <!-- 사진 없는 개체의 기본 이미지(무채색, 테마 무관) -->
     <color name="placeholder_eye">#FFFFFF</color>

@@ -91,6 +91,18 @@
         <item name="beardyTextSecondary">@color/palette_aqua_text_secondary</item>
     </style>
 
+    <!-- 시스템 색상(Material You). 색 값은 values-v31 / values-night-v31의 palette_system_* -->
+    <style name="Theme.Beardylog.System" parent="Base.Theme.Beardylog">
+        <item name="beardyAccent">@color/palette_system_accent</item>
+        <item name="beardyAccentContainer">@color/palette_system_container</item>
+        <item name="beardyBackground">@color/palette_system_background</item>
+        <item name="beardySurface">@color/palette_system_surface</item>
+        <item name="beardyButtonPrimary">@color/palette_system_button</item>
+        <item name="beardyOnButtonPrimary">@color/palette_system_on_button</item>
+        <item name="beardyTextPrimary">@color/palette_system_text_primary</item>
+        <item name="beardyTextSecondary">@color/palette_system_text_secondary</item>
+    </style>
+
     <!-- 뒤로가기 제스처로 화면을 옆으로 밀 때 뒤의 메인 화면이 보이도록 창을 투명하게 한다(별도 하위 화면 전부).
          시스템이 가림 여부를 매니페스트 테마로 판단하므로 매니페스트에도, 런타임 테마 위에도 같이 쓴다. -->
     <style name="ThemeOverlay.Beardylog.SwipeBack" parent="">

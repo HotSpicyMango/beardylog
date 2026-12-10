@@ -91,6 +91,18 @@
         <item name="beardyTextSecondary">@color/palette_aqua_text_secondary</item>
     </style>
 
+    <!-- 시스템 색상(Material You). 색 값은 values-v31 / values-night-v31의 palette_system_* -->
+    <style name="Theme.Beardylog.System" parent="Base.Theme.Beardylog">
+        <item name="beardyAccent">@color/palette_system_accent</item>
+        <item name="beardyAccentContainer">@color/palette_system_container</item>
+        <item name="beardyBackground">@color/palette_system_background</item>
+        <item name="beardySurface">@color/palette_system_surface</item>
+        <item name="beardyButtonPrimary">@color/palette_system_button</item>
+        <item name="beardyOnButtonPrimary">@color/palette_system_on_button</item>
+        <item name="beardyTextPrimary">@color/palette_system_text_primary</item>
+        <item name="beardyTextSecondary">@color/palette_system_text_secondary</item>
+    </style>
+
     <style name="TextAppearance.Beardylog.WeightNumber" parent="TextAppearance.Material3.BodyLarge">
         <item name="fontFamily">@font/d2</item>
         <item name="android:fontFamily">@font/d2</item>

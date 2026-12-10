@@ -58,15 +58,15 @@
     <color name="palette_coral_text_primary">#FFEDEDED</color>
     <color name="palette_coral_text_secondary">#FFA8A8A8</color>
 
-    <!-- 2027(다크): 무채색 바탕. 버튼은 원래 Aqua Splash, 글자·아이콘은 채도를 낮춰 은은하게, 선택 칩은 짙은 청록 -->
-    <color name="palette_aqua_accent">#FF93C1C3</color>
-    <color name="palette_aqua_container">#FF2A3F40</color>
-    <color name="palette_aqua_background">#FF1A1A1A</color>
-    <color name="palette_aqua_surface">#FF262626</color>
-    <color name="palette_aqua_button">#FF85CED1</color>
-    <color name="palette_aqua_on_button">#FF08302F</color>
-    <color name="palette_aqua_text_primary">#FFEDEDED</color>
-    <color name="palette_aqua_text_secondary">#FFA8A8A8</color>
+    <!-- 2027(다크): 살짝 푸른 회색 바탕. 버튼은 하늘색(#97B4D6), 글자·아이콘은 밝은 블루, 선택 칩은 짙은 블루 -->
+    <color name="palette_aqua_accent">#FFA9C2E0</color>
+    <color name="palette_aqua_container">#FF2C3A4A</color>
+    <color name="palette_aqua_background">#FF161B22</color>
+    <color name="palette_aqua_surface">#FF212833</color>
+    <color name="palette_aqua_button">#FF97B4D6</color>
+    <color name="palette_aqua_on_button">#FF13243A</color>
+    <color name="palette_aqua_text_primary">#FFE8EDF3</color>
+    <color name="palette_aqua_text_secondary">#FFA3AEBB</color>
 
     <!-- 사진 없는 개체의 기본 이미지(무채색, 테마 무관) -->
     <color name="placeholder_eye">#FFE6E6E6</color>

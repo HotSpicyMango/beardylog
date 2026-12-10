@@ -623,7 +623,7 @@ internal class SettingsSection(private val activity: MainActivity) {
         })
 
         val selectedPalette = AppThemePreferences.selected(context)
-        AppThemePalette.entries.forEachIndexed { index, palette ->
+        AppThemePalette.available.forEachIndexed { index, palette ->
             if (index > 0) addView(themeOptionDivider())
             addView(themeOptionRow(palette, palette == selectedPalette))
         }
