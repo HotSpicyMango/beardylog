@@ -19,6 +19,8 @@ class NavBarScrubber(
     private val onCommit: (Int) -> Unit,
     /** 바 안 좌표(가로 바는 x, 레일은 y)로 알약을 옮긴다. null이면 끌기 끝. */
     private val onDrag: (Float?) -> Unit,
+    /** 바가 눌려 커져 있는 배율. 화면 좌표를 바 안 좌표로 되돌릴 때 나눈다. */
+    private val scale: () -> Float = { 1f },
 ) {
     private val slop = ViewConfiguration.get(nav.context).scaledTouchSlop
     private val location = IntArray(2)
@@ -34,6 +36,7 @@ class NavBarScrubber(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 tracking = nav.isShown && isInside(nav, event.rawX, event.rawY)
+                if (tracking) clearTooltips()
                 scrubbing = false
                 downX = event.rawX
                 downY = event.rawY
@@ -59,7 +62,7 @@ class NavBarScrubber(
                     showChecked(it)
                 }
                 nav.getLocationOnScreen(location)
-                onDrag(if (vertical) event.rawY - location[1] else event.rawX - location[0])
+                onDrag((if (vertical) event.rawY - location[1] else event.rawX - location[0]) / scale())
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -78,6 +81,14 @@ class NavBarScrubber(
         }
     }
 
+    /** 길게 누르면 뜨는 항목 이름 말풍선을 끈다. 항목 뷰는 선택이 바뀔 때마다 말풍선을 다시 켜므로,
+     *  항목이 길게 누르기를 재기 시작하기 전(누르는 순간)마다 지운다. 말풍선이 없으면 길게 눌렀다 떼도 그 탭이 선택된다. */
+    private fun clearTooltips() {
+        for (i in 0 until nav.menu.size()) {
+            nav.findViewById<View>(nav.menu.getItem(i).itemId)?.let { androidx.appcompat.widget.TooltipCompat.setTooltipText(it, null) }
+        }
+    }
+
     /** 메뉴 항목 체크만 바꿔 색을 옮긴다. 선택 리스너는 부르지 않는다. */
     private fun showChecked(id: Int) {
         nav.menu.findItem(id)?.isChecked = true
@@ -93,7 +104,7 @@ class NavBarScrubber(
             val item = nav.findViewById<View>(id) ?: continue
             item.getLocationOnScreen(location)
             val start = (if (vertical) location[1] else location[0]).toFloat()
-            val end = start + if (vertical) item.height else item.width
+            val end = start + (if (vertical) item.height else item.width) * scale()
             if (pos in start..end) return id
             val distance = abs(pos - (start + end) / 2)
             if (distance < nearestDistance) {

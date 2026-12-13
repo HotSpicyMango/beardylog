@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" tools:context=".MainActivity" tools:theme="@style/Theme.Beardylog" android:layout_width="match_parent" android:layout_height="match_parent" android:background="?attr/beardyBackground">
+<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" xmlns:tools="http://schemas.android.com/tools" tools:context=".MainActivity" tools:theme="@style/Theme.Beardylog" android:layout_width="match_parent" android:layout_height="match_parent" android:background="?attr/beardyBackground" android:clipChildren="false">
+    <!-- clipChildren=false: 하단바를 누를 때 커진 알약이 하단바 영역 밖으로 나가도 잘리지 않게 한다(MainActivity.animateBottomBarPress) -->
     <!-- 하단바 블러용 스냅샷 대상. 스냅샷에는 자식만 담기므로 이 배경은 MainActivity에서 setFrameClearDrawable로 깔아 준다 -->
     <eightbitlab.com.blurview.BlurTarget android:id="@+id/blurTarget" android:layout_width="match_parent" android:layout_height="match_parent" android:background="?attr/beardyBackground">
     <LinearLayout android:id="@+id/mainColumn" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
@@ -31,15 +32,16 @@
                 <LinearLayout android:id="@+id/weekDays" android:layout_width="match_parent" android:layout_height="68dp" android:layout_marginTop="10dp" android:clipChildren="false" android:orientation="horizontal" />
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:text="Reminder" android:textColor="?attr/beardyTextPrimary" android:textSize="17sp" android:textStyle="bold" />
                 <LinearLayout android:id="@+id/plannedCareList" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="vertical" />
-                <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp" app:cardBackgroundColor="?attr/beardySurface" app:cardCornerRadius="@dimen/card_corner_radius" app:cardElevation="0dp">
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+                <!-- 플립처럼 세로로 긴 화면에서 남는 높이를 무게 그래프가 채운다(가중치). 내용이 화면보다 길면 그래프는 최소 높이(170dp)로 돌아간다 -->
+                <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="18dp" app:cardBackgroundColor="?attr/beardySurface" app:cardCornerRadius="@dimen/card_corner_radius" app:cardElevation="0dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="16dp">
                         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
                             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="무게 추이" android:textColor="?attr/beardyTextPrimary" android:textSize="17sp" android:textStyle="bold" />
                             <TextView android:id="@+id/currentWeight" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="?attr/beardyAccent" android:textSize="14sp" />
                             <com.google.android.material.button.MaterialButton android:id="@+id/weightDetailButton" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginStart="12dp" android:minWidth="0dp" android:minHeight="0dp" android:insetTop="0dp" android:insetBottom="0dp" android:paddingStart="14dp" android:paddingEnd="14dp" android:contentDescription="무게 기록 상세 보기" android:text="@string/weight_detail_button" android:textSize="13sp" android:textStyle="bold" />
                         </LinearLayout>
                         <TextView android:id="@+id/weightPeriodLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="최근 1개월" android:textColor="?attr/beardyTextSecondary" android:textSize="12sp" />
-                        <FrameLayout android:layout_width="match_parent" android:layout_height="170dp" android:layout_marginTop="8dp">
+                        <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:minHeight="170dp" android:layout_marginTop="8dp">
                             <LinearLayout android:id="@+id/homeWeightChartContent" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal">
                                 <com.hsm.beardylog.ui.WeightAxisLabelsView android:id="@+id/weightAxisLabels" android:layout_width="42dp" android:layout_height="match_parent" android:paddingTop="12dp" android:paddingBottom="12dp" />
                                 <com.hsm.beardylog.ui.HorizontalDragScrollView android:id="@+id/homeWeightChartScroll" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:fillViewport="true" android:scrollbars="horizontal">

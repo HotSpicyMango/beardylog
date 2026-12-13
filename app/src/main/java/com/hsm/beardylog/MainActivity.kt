@@ -303,6 +303,7 @@ class MainActivity : AppBaseActivity() {
             currentId = { menuIdForSection(currentSection) },
             onCommit = { id -> binding.bottomNavigation.selectedItemId = id },
             onDrag = { pos -> navIndicator?.dragTo(pos) },
+            scale = { binding.bottomNavPill?.scaleX ?: 1f },
         )
     }
 
@@ -311,8 +312,34 @@ class MainActivity : AppBaseActivity() {
 
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
         if (::binding.isInitialized && homeSection.handleCurtainTouch(event)) return true
+        if (::binding.isInitialized) animateBottomBarPress(event)
         if (::binding.isInitialized && navScrubber.onTouch(event) { cancel -> super.dispatchTouchEvent(cancel) }) return true
         return super.dispatchTouchEvent(event)
+    }
+
+    private var bottomBarPressed = false
+
+    /** iOS 탭 바처럼 하단바를 누르고 있는 동안(밀어서 고르는 중 포함) 살짝 키우고, 떼면 살짝 튕기며 제자리로 돌아온다.
+     *  넓은 화면의 레일에는 떠 있는 알약이 없어 적용하지 않는다. */
+    private fun animateBottomBarPress(event: android.view.MotionEvent) {
+        val pill = binding.bottomNavPill ?: return
+        when (event.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                val location = IntArray(2).also(pill::getLocationOnScreen)
+                bottomBarPressed = pill.isShown &&
+                    event.rawX >= location[0] && event.rawX <= location[0] + pill.width * pill.scaleX &&
+                    event.rawY >= location[1] && event.rawY <= location[1] + pill.height * pill.scaleY
+                if (bottomBarPressed) {
+                    pill.animate().scaleX(BOTTOM_BAR_PRESS_SCALE).scaleY(BOTTOM_BAR_PRESS_SCALE)
+                        .setDuration(BOTTOM_BAR_PRESS_MS).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+                }
+            }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> if (bottomBarPressed) {
+                bottomBarPressed = false
+                pill.animate().scaleX(1f).scaleY(1f)
+                    .setDuration(BOTTOM_BAR_RELEASE_MS).setInterpolator(android.view.animation.OvershootInterpolator(2.5f)).start()
+            }
+        }
     }
 
     private fun setupBottomNavigation(savedInstanceState: Bundle?) {
@@ -548,6 +575,9 @@ class MainActivity : AppBaseActivity() {
         internal const val EXTRA_OPEN_SECTION = "open_section"
         /** 실제 블러 반경은 BlurView 기본 축소 배율(4)이 곱해진 값이다. */
         private const val BOTTOM_NAV_BLUR_RADIUS = 20f
+        private const val BOTTOM_BAR_PRESS_SCALE = 1.04f
+        private const val BOTTOM_BAR_PRESS_MS = 160L
+        private const val BOTTOM_BAR_RELEASE_MS = 360L
         private const val TAB_BACK_FINISH_MS = 160L
         private const val TAB_BACK_PARALLAX = 0.25f
         private const val STARTUP_INTRO_DURATION_MS = 1800f

@@ -353,18 +353,19 @@ internal class CalendarSection(private val activity: MainActivity) {
             val daysInMonth = currentCalendarMonth.lengthOfMonth()
             val visibleWeeks = ((startOffset + daysInMonth + 6) / 7).coerceAtLeast(1)
             rowCount = visibleWeeks + 1
+            val dayCellHeight = calendarDayCellHeight(visibleWeeks)
             repeat(visibleWeeks * 7) { index ->
                 val dayNumber = index - startOffset + 1
                 val row = index / 7 + 1
                 val column = index % 7
                 if (dayNumber in 1..daysInMonth) {
                     val date = currentCalendarMonth.atDay(dayNumber)
-                    addView(calendarDateCell(date), calendarCell(row, column, dp(92)))
+                    addView(calendarDateCell(date), calendarCell(row, column, dayCellHeight))
                 } else {
                     addView(View(context).apply {
                         setBackgroundResource(R.drawable.bg_calendar_day_cell)
                         alpha = 0.45f
-                    }, calendarCell(row, column, dp(92)))
+                    }, calendarCell(row, column, dayCellHeight))
                 }
             }
         }, android.widget.FrameLayout.LayoutParams(match, wrap))
@@ -467,6 +468,19 @@ internal class CalendarSection(private val activity: MainActivity) {
                 view.backgroundTintList = ColorStateList.valueOf(color)
             }
         }
+    }
+
+    /**
+     * 날짜 칸 높이. 한 달이 스크롤 없이 한 화면에 들어오도록 창 높이에 맞춘다.
+     * 폴드 커버·펼친 화면처럼 짧은 창에서는 줄이고, 태블릿처럼 긴 창에서는 늘린다.
+     * 아래로는 아이콘 두 줄이 들어갈 높이, 위로는 칸이 길쭉해 보이지 않을 높이에서 멈춘다.
+     */
+    private fun calendarDayCellHeight(weeks: Int): Int {
+        val wide = activity.isWide
+        // 칸 밖에 고정으로 드는 높이: 위(상태 바·제목·월 이동·요일 줄)와 아래(좁은 화면은 떠 있는 하단바, 넓은 화면은 제스처 바와 여백)
+        val chromeDp = if (wide) 280 else 330
+        val fitDp = (activity.resources.configuration.screenHeightDp - chromeDp) / weeks
+        return dp(fitDp.coerceIn(DAY_CELL_MIN_HEIGHT_DP, if (wide) DAY_CELL_MAX_HEIGHT_WIDE_DP else DAY_CELL_MAX_HEIGHT_DP))
     }
 
     private fun calendarCell(row: Int, column: Int, height: Int): android.widget.GridLayout.LayoutParams =
@@ -1055,5 +1069,10 @@ internal class CalendarSection(private val activity: MainActivity) {
 
     private companion object {
         const val CALENDAR_RECORD_DOT_TAG = "calendar_record_dot"
+        /** 날짜 숫자 + 아이콘 두 줄(최대 6개)이 잘리지 않는 높이 */
+        const val DAY_CELL_MIN_HEIGHT_DP = 64
+        /** 일반 폰에서 쓰던 높이. 좁은 화면은 아래 요약 카드가 보이도록 이보다 키우지 않는다 */
+        const val DAY_CELL_MAX_HEIGHT_DP = 92
+        const val DAY_CELL_MAX_HEIGHT_WIDE_DP = 112
     }
 }

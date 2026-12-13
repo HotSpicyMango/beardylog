@@ -56,6 +56,11 @@ abstract class AppBaseActivity : AppCompatActivity() {
     protected open fun canSwipeBack(): Boolean = true
     protected open fun onSwipeBackRefused() = finish()
 
+    /** 설정의 '화면 크기'를 따라가되 앱 기본 크기(축소 상태)보다 작아지지 않게 그린다. 글꼴 크기 설정은 그대로 따른다. */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase.withAppDensity())
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(AppThemePreferences.selected(this).styleRes)
         super.onCreate(savedInstanceState)
@@ -361,6 +366,31 @@ internal fun BottomSheetDialog.openFullyExpanded() {
 internal fun Resources.pretendardBold(): Typeface = Typeface.create(getFont(R.font.pretendard), 700, false)
 
 internal fun Context.dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+/** 앱 크기 비율. 화면 크기 설정이 기본일 때 축소해 둔 것과 같은 크기로 그린다(480 → 408). */
+private const val APP_DENSITY_SCALE = 0.85f
+
+/**
+ * 사용자의 화면 크기 설정에 APP_DENSITY_SCALE을 곱한 DPI를 쓰는 Context.
+ * 설정 기본값일 때의 크기(출고 DPI × APP_DENSITY_SCALE)가 가장 작은 크기라서, 설정에서 축소해도 그보다 작아지지 않고 확대하면 따라 커진다.
+ * DPI만 바꾸면 화면 폭·높이(dp)가 원래 값으로 남아 w600dp 같은 넓은 화면 판단이 어긋나므로 같은 비율로 다시 계산한다.
+ * fontScale은 건드리지 않아 글꼴 크기 설정(접근성)은 유지된다.
+ */
+private fun Context.withAppDensity(): Context {
+    val current = resources.configuration
+    val stable = android.util.DisplayMetrics.DENSITY_DEVICE_STABLE
+    if (stable <= 0) return this
+    val target = kotlin.math.round(maxOf(current.densityDpi, stable) * APP_DENSITY_SCALE).toInt()
+    if (current.densityDpi == target) return this
+    val scale = current.densityDpi.toFloat() / target
+    val config = android.content.res.Configuration(current).apply {
+        densityDpi = target
+        screenWidthDp = (screenWidthDp * scale).toInt()
+        screenHeightDp = (screenHeightDp * scale).toInt()
+        smallestScreenWidthDp = (smallestScreenWidthDp * scale).toInt()
+    }
+    return createConfigurationContext(config)
+}
 
 /** 탭 화면 맨 위 제목. expanded(폰): One UI처럼 위쪽 빈 영역 아래 가운데에 큰 제목을 두어 목록이 엄지가 닿는 아래쪽에서 시작한다.
  *  넓은 화면은 두 칸 레이아웃이라 작은 왼쪽 정렬 제목을 쓴다. */
