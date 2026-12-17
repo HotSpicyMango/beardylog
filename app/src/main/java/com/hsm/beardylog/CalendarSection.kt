@@ -1,7 +1,6 @@
 package com.hsm.beardylog
 
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.os.Bundle
 import android.text.InputType
 import android.text.SpannableString
@@ -22,6 +21,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.hsm.beardylog.data.CalendarEntryStore
+import com.hsm.beardylog.ui.MonthSwipeLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -51,16 +51,21 @@ internal class CalendarSection(private val activity: MainActivity) {
     private var calendarMonthEntries: Map<LocalDate, CalendarEntryStore.MonthEntry> = emptyMap()
     private var calendarSummaryDateText: TextView? = null
     private var calendarSummaryBodyContainer: LinearLayout? = null
-    private var calendarMemoDateText: TextView? = null
     private var calendarMemoHolidayText: TextView? = null
     private var calendarMemoBodyText: TextView? = null
     private var calendarTodayButton: TextView? = null
     private var calendarSavedFeedbackView: TextView? = null
-    private var calendarMonthGridHost: FrameLayout? = null
+    private var calendarMonthGridHost: MonthSwipeLayout? = null
     private var calendarMonthTitleText: TextView? = null
     private var calendarDetailDateTitleText: TextView? = null
     private var calendarDetailEditor: CalendarDetailEditor? = null
-    private var calendarMonthRenderGeneration = 0
+    /** 탭에 다시 들어올 때 그대로 다시 쓸 달력 화면. 달력 하나를 새로 만드는 데 탭 전환이 눈에 띄게 걸린다. */
+    private var cachedMonthContent: View? = null
+    private var cachedMonthContentDate: LocalDate? = null
+    // 상세 저장·백업 복원으로 기록이 바뀌면 다시 쓰지 않는다. 저장소가 약하게 잡으므로 필드로 붙들어 둔다
+    private val calendarEntriesChangeListener =
+        android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> cachedMonthContent = null }
+    private val calendarNeighborEntries = mutableMapOf<YearMonth, Map<LocalDate, CalendarEntryStore.MonthEntry>>()
     private val calendarDayLabels = listOf("일", "월", "화", "수", "목", "금", "토")
 
     private data class CalendarSummaryItem(val icon: Int?, val text: String)
@@ -76,6 +81,7 @@ internal class CalendarSection(private val activity: MainActivity) {
 
     fun setup() {
         calendarEntryStore = CalendarEntryStore(activity)
+        calendarEntryStore.registerChangeListener(calendarEntriesChangeListener)
         holidayRepository = KoreanHolidayRepository(activity)
     }
 
@@ -140,11 +146,18 @@ internal class CalendarSection(private val activity: MainActivity) {
         }
     }
 
+    /** 다른 탭에서 달력 탭으로 들어올 때. 바뀐 게 없으면 만들어 둔 달력 화면을 그대로 쓴다. */
+    fun contentViewForTabEntry(): View =
+        cachedMonthContent?.takeIf {
+            calendarDetailDate == null && it.parent == null && cachedMonthContentDate == LocalDate.now()
+        } ?: createCalendarContentView()
+
     fun createCalendarContentView(): View {
         calendarDetailDate?.let { date ->
             val detailMonth = YearMonth.from(date)
             loadKoreanHolidays(detailMonth)
             fetchKoreanHolidaysIfNeeded(detailMonth)
+            cachedMonthContent = null
             return createCalendarDayContentView(date)
         }
         val calendarSidePaddingDp = when {
@@ -156,6 +169,7 @@ internal class CalendarSection(private val activity: MainActivity) {
         loadKoreanHolidays(currentCalendarMonth)
         fetchKoreanHolidaysIfNeeded(currentCalendarMonth)
         calendarMonthEntries = calendarEntryStore.monthEntries(currentCalendarMonth, CalendarEntryStore.CHECKLIST_LABELS)
+        calendarNeighborEntries.clear() // 상세에서 고친 기록이 옆 달에 옛 값으로 남지 않게
         val wide = activity.isWide
         val side = dp(calendarSidePaddingDp)
         // 달력 칸 스크롤. 좁은 화면에서는 이것 하나가 화면 전체이고, 위치는 calendarScrollY로 기억한다
@@ -193,21 +207,30 @@ internal class CalendarSection(private val activity: MainActivity) {
             leftMargin = alignedContentMargin
             rightMargin = alignedContentMargin
         })
+        calendarDateCells.clear()
         val monthGrid = calendarMonthGrid()
-        monthColumn.addView(FrameLayout(activity).apply {
+        // 넘길 때 달력이 여백 안쪽이 아니라 화면(칸) 끝까지 밀려 나가 보이게 한다
+        monthColumn.clipChildren = false
+        monthColumn.clipToPadding = false
+        monthColumn.addView(MonthSwipeLayout(activity).apply {
+            clipChildren = false
             calendarMonthGridHost = this
-            addView(monthGrid, FrameLayout.LayoutParams(match, wrap))
+            pageProvider = { direction ->
+                val month = currentCalendarMonth.plusMonths(direction.toLong())
+                val entries = calendarEntryStore.monthEntries(month, CalendarEntryStore.CHECKLIST_LABELS)
+                calendarNeighborEntries[month] = entries
+                calendarMonthGrid(month, entries)
+            }
+            onSwipe = { direction -> changeCalendarMonth(direction.toLong()) }
+            setPage(monthGrid)
         }, LinearLayout.LayoutParams(match, wrap))
         previewColumn.addView(calendarSummaryPreview(), LinearLayout.LayoutParams(match, wrap).apply {
             topMargin = if (wide) 0 else dp(28)
             leftMargin = alignedContentMargin
             rightMargin = alignedContentMargin
         })
-        previewColumn.addView(calendarMemoPreview(), LinearLayout.LayoutParams(match, wrap).apply {
-            topMargin = dp(12)
-            leftMargin = alignedContentMargin
-            rightMargin = alignedContentMargin
-        })
+        cachedMonthContent = root
+        cachedMonthContentDate = LocalDate.now()
         return root
     }
 
@@ -247,7 +270,6 @@ internal class CalendarSection(private val activity: MainActivity) {
                 calendarTodayButton = this
                 setOnClickListener { view ->
                     view.selectionHaptic()
-                    calendarMonthRenderGeneration += 1
                     calendarState.showToday()
                     activity.replaceTopContent(createCalendarContentView())
                 }
@@ -255,7 +277,7 @@ internal class CalendarSection(private val activity: MainActivity) {
             post { updateCalendarTodayButton() }
         })
         addView(TextView(context).apply {
-            text = "날짜를 선택해 확인하고, 길게 눌러 기록하세요"
+            text = "날짜를 선택해 확인하고, 한 번 더 눌러 기록하세요"
             textSize = 14f
             setTextColor(resColor(R.color.text_secondary))
             setPadding(0, dp(4), 0, 0)
@@ -276,7 +298,7 @@ internal class CalendarSection(private val activity: MainActivity) {
                 isFocusable = true
                 setOnClickListener { view ->
                     view.selectionHaptic()
-                    changeCalendarMonth(-1)
+                    calendarMonthGridHost?.flip(-1) ?: changeCalendarMonth(-1)
                 }
             }, LinearLayout.LayoutParams(dp(48), dp(44)))
             addView(TextView(context).apply {
@@ -301,42 +323,53 @@ internal class CalendarSection(private val activity: MainActivity) {
                 isFocusable = true
                 setOnClickListener { view ->
                     view.selectionHaptic()
-                    changeCalendarMonth(1)
+                    calendarMonthGridHost?.flip(1) ?: changeCalendarMonth(1)
                 }
             }, LinearLayout.LayoutParams(dp(48), dp(44)))
         })
     }
 
+    /** 달력 칸은 이미 바뀌어 있다(MonthSwipeLayout이 옆 달을 밀어 넣음). 제목·요약 등 나머지 상태만 맞춘다. */
     private fun changeCalendarMonth(offset: Long) {
         calendarState.moveMonth(offset)
         loadKoreanHolidays(currentCalendarMonth)
         fetchKoreanHolidaysIfNeeded(currentCalendarMonth)
         calendarMonthTitleText?.text = currentCalendarMonth.format(DateTimeFormatter.ofPattern("yyyy년 M월"))
+        // 옆 달을 그릴 때 조회해 둔 기록을 그대로 쓴다. 조회가 전체 기록 복사라 넘길 때마다 다시 하지 않는다
+        calendarMonthEntries = calendarNeighborEntries[currentCalendarMonth]
+            ?: calendarEntryStore.monthEntries(currentCalendarMonth, CalendarEntryStore.CHECKLIST_LABELS)
+        // 옆 달 칸도 다시 쓰이므로 지금 달과 양옆 달만 남긴다
+        val keep = currentCalendarMonth.minusMonths(1)..currentCalendarMonth.plusMonths(1)
+        calendarDateCells.keys.retainAll { YearMonth.from(it) in keep }
+        calendarNeighborEntries.keys.retainAll { it in keep }
         updateCalendarPreviewTexts()
         calendarMonthScroll?.scrollTo(0, 0)
         calendarPreviewScroll?.scrollTo(0, 0)
-
-        val renderGeneration = ++calendarMonthRenderGeneration
-        val gridHost = calendarMonthGridHost ?: run {
-            activity.replaceTopContent(createCalendarContentView())
-            return
-        }
-        gridHost.postOnAnimation {
-            if (renderGeneration != calendarMonthRenderGeneration || activity.currentSection != MainActivity.MainSection.CALENDAR) return@postOnAnimation
-            calendarMonthEntries = calendarEntryStore.monthEntries(currentCalendarMonth, CalendarEntryStore.CHECKLIST_LABELS)
-            val monthGrid = calendarMonthGrid()
-            gridHost.removeAllViews()
-            gridHost.addView(monthGrid, FrameLayout.LayoutParams(match, wrap))
-        }
+        if (calendarMonthGridHost == null) activity.replaceTopContent(createCalendarContentView())
     }
 
-    private fun calendarMonthGrid(): View = MaterialCardView(activity).apply {
-        calendarDateCells.clear()
+    private fun calendarMonthGrid(
+        month: YearMonth = currentCalendarMonth,
+        entries: Map<LocalDate, CalendarEntryStore.MonthEntry> = calendarMonthEntries,
+    ): View = MaterialCardView(activity).apply {
         radius = resources.getDimension(R.dimen.card_corner_radius)
         cardElevation = 0f
         setCardBackgroundColor(resColor(R.color.surface_card))
         layoutParams = LinearLayout.LayoutParams(match, wrap)
-        addView(android.widget.GridLayout(context).apply {
+        val weekDividerPaint = android.graphics.Paint().apply {
+            color = resColor(R.color.forest_light)
+            strokeWidth = dp(1).toFloat()
+        }
+        addView(object : android.widget.GridLayout(context) {
+            // 칸마다 상자를 그리지 않고, 둘째 주부터 각 주의 위쪽에만 가로선을 긋는다
+            override fun dispatchDraw(canvas: android.graphics.Canvas) {
+                super.dispatchDraw(canvas)
+                for (index in 14 until childCount step 7) {
+                    val y = getChildAt(index).top.toFloat()
+                    canvas.drawLine(paddingLeft.toFloat(), y, (width - paddingRight).toFloat(), y, weekDividerPaint)
+                }
+            }
+        }.apply {
             columnCount = 7
             setPadding(dp(8), dp(10), dp(8), dp(10))
             calendarDayLabels.forEachIndexed { index, label ->
@@ -348,9 +381,9 @@ internal class CalendarSection(private val activity: MainActivity) {
                     setTextColor(resColor(when (index) { 0 -> R.color.danger; 6 -> R.color.saturday; else -> R.color.text_secondary }))
                 }, calendarCell(0, index, dp(34)))
             }
-            val firstDay = currentCalendarMonth.atDay(1)
+            val firstDay = month.atDay(1)
             val startOffset = firstDay.dayOfWeek.value % 7
-            val daysInMonth = currentCalendarMonth.lengthOfMonth()
+            val daysInMonth = month.lengthOfMonth()
             val visibleWeeks = ((startOffset + daysInMonth + 6) / 7).coerceAtLeast(1)
             rowCount = visibleWeeks + 1
             val dayCellHeight = calendarDayCellHeight(visibleWeeks)
@@ -359,44 +392,42 @@ internal class CalendarSection(private val activity: MainActivity) {
                 val row = index / 7 + 1
                 val column = index % 7
                 if (dayNumber in 1..daysInMonth) {
-                    val date = currentCalendarMonth.atDay(dayNumber)
-                    addView(calendarDateCell(date), calendarCell(row, column, dayCellHeight))
+                    val date = month.atDay(dayNumber)
+                    addView(calendarDateCell(date, entries[date]), calendarCell(row, column, dayCellHeight))
                 } else {
-                    addView(View(context).apply {
-                        setBackgroundResource(R.drawable.bg_calendar_day_cell)
-                        alpha = 0.45f
-                    }, calendarCell(row, column, dayCellHeight))
+                    addView(View(context), calendarCell(row, column, dayCellHeight))
                 }
             }
         }, android.widget.FrameLayout.LayoutParams(match, wrap))
     }
 
-    private fun calendarDateCell(date: LocalDate): View = LinearLayout(activity).apply {
+    private fun calendarDateCell(date: LocalDate, monthEntry: CalendarEntryStore.MonthEntry?): View = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         isClickable = true
         isFocusable = true
-        setPadding(dp(2), dp(5), dp(2), dp(4))
-            setOnClickListener { view ->
-                view.selectionHaptic()
-                val previousDate = calendarSelectedDate
-                calendarState.select(date)
-            previousDate?.let(::refreshCalendarDateCellStyle)
+        setPadding(dp(2), dp(3), dp(2), dp(2))
+        setOnClickListener { view ->
+            view.selectionHaptic()
+            // 이미 선택된 날을 다시 누르면 상세로 들어간다
+            if (calendarSelectedDate == date) {
+                openCalendarDetail(date)
+                return@setOnClickListener
+            }
+            val previousDate = calendarState.lastSelectedDate
+            calendarState.select(date)
+            refreshCalendarDateCellStyle(previousDate)
             refreshCalendarDateCellStyle(date)
             updateCalendarPreviewTexts()
         }
-        setOnLongClickListener { view ->
-            view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-            openCalendarDetail(date)
-            true
-        }
+        // 숫자 뒤 동그라미로 선택한 날(채움)·오늘(테두리)을 표시한다. updateCalendarDateCellStyle이 칠한다
         addView(TextView(context).apply {
             text = date.dayOfMonth.toString()
             textSize = 15f
             gravity = Gravity.CENTER
             typeface = resources.pretendardBold()
-        })
-        val monthEntry = calendarMonthEntries[date]
+            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL }
+        }, LinearLayout.LayoutParams(dp(CALENDAR_DATE_CIRCLE_DP), dp(CALENDAR_DATE_CIRCLE_DP)))
         val cellIcons = calendarCellIcons(monthEntry)
         if (cellIcons.isNotEmpty()) {
             val iconSize = when {
@@ -410,7 +441,7 @@ internal class CalendarSection(private val activity: MainActivity) {
                 cellIcons.forEach { iconRes ->
                     addView(ImageView(context).apply {
                         setImageResource(iconRes)
-                        imageTintList = ColorStateList.valueOf(if (date == LocalDate.now()) resColor(R.color.button_on_primary) else resColor(R.color.forest))
+                        imageTintList = ColorStateList.valueOf(resColor(R.color.forest))
                         scaleType = ImageView.ScaleType.CENTER_INSIDE
                         contentDescription = null
                     }, android.widget.GridLayout.LayoutParams().apply {
@@ -419,11 +450,11 @@ internal class CalendarSection(private val activity: MainActivity) {
                         setMargins(dp(1), dp(1), dp(1), dp(1))
                     })
                 }
-            }, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = dp(4) })
+            }, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = dp(2) })
         } else if (calendarHasRecordMarker(date, monthEntry)) {
             addView(View(context).apply {
                 tag = CALENDAR_RECORD_DOT_TAG
-            }, LinearLayout.LayoutParams(dp(6), dp(6)).apply { topMargin = dp(6) })
+            }, LinearLayout.LayoutParams(dp(6), dp(6)).apply { topMargin = dp(4) })
         }
         updateCalendarDateCellStyle(this, date)
         calendarDateCells[date] = this
@@ -435,17 +466,22 @@ internal class CalendarSection(private val activity: MainActivity) {
 
     private fun updateCalendarDateCellStyle(cell: LinearLayout, date: LocalDate) {
         val isToday = date == LocalDate.now()
-        val isSelected = date == calendarSelectedDate
-        cell.setBackgroundResource(when {
-            isSelected -> R.drawable.bg_week_day_selected
-            isToday -> R.drawable.bg_calendar_today_cell
-            else -> R.drawable.bg_calendar_day_cell
-        })
-        (cell.getChildAt(0) as? TextView)?.setTextColor(when {
-            isSelected -> resColor(R.color.button_on_primary)
-            else -> calendarDateTextColor(date)
-        })
-        updateCalendarCellIndicators(cell, if (isSelected) resColor(R.color.button_on_primary) else resColor(R.color.forest))
+        // 다른 달에 가 있으면 선택은 비지만, 옆 달로 미리 그린 칸이 돌아왔을 때 보일 모습과 같도록 마지막 선택을 기준으로 한다
+        val isSelected = date == calendarState.lastSelectedDate
+        // 주말·공휴일은 동그라미(테두리·채움)도 그 날짜 색(빨강·파랑)을 따른다
+        val isColoredDay = isHolidayDate(date) || date.dayOfWeek == DayOfWeek.SATURDAY || date.dayOfWeek == DayOfWeek.SUNDAY
+        (cell.getChildAt(0) as? TextView)?.apply {
+            setTextColor(if (isSelected) resColor(R.color.button_on_primary) else calendarDateTextColor(date))
+            (background as? android.graphics.drawable.GradientDrawable)?.apply {
+                setColor(when {
+                    !isSelected -> android.graphics.Color.TRANSPARENT
+                    isColoredDay -> calendarDateTextColor(date)
+                    else -> resColor(R.color.button_primary)
+                })
+                setStroke(if (isToday && !isSelected) dp(2) else 0, if (isColoredDay) calendarDateTextColor(date) else resColor(R.color.forest))
+            }
+        }
+        updateCalendarCellIndicators(cell, resColor(R.color.forest))
     }
 
     private fun calendarDateTextColor(date: LocalDate): Int = when {
@@ -487,41 +523,15 @@ internal class CalendarSection(private val activity: MainActivity) {
         android.widget.GridLayout.LayoutParams(android.widget.GridLayout.spec(row), android.widget.GridLayout.spec(column, 1f)).apply {
             width = 0
             this.height = height
-            setMargins(dp(2), dp(2), dp(2), dp(2))
         }
 
+    /** 일정 요약과 메모를 한 카드에 보여준다. 날짜·공휴일은 머리글에 한 번만 표시한다. */
     private fun calendarSummaryPreview(): View = settingsCard {
-        val selectedDate = calendarSelectedDate?.takeIf { YearMonth.from(it) == currentCalendarMonth }
-        addView(LinearLayout(context).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(TextView(context).apply {
-                text = "일정 요약"
-                textSize = 17f
-                typeface = resources.pretendardBold()
-                setTextColor(resColor(R.color.text_primary))
-            }, LinearLayout.LayoutParams(0, wrap, 1f))
-            addView(TextView(context).apply {
-                text = selectedDate?.format(DateTimeFormatter.ofPattern("M월 d일")) ?: "날짜 선택"
-                textSize = 14f
-                gravity = Gravity.END
-                setTextColor(selectedDate?.let(::calendarDateTextColor) ?: resColor(R.color.forest))
-                calendarSummaryDateText = this
-            })
-        })
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(10), 0, 0)
-            calendarSummaryBodyContainer = this
-            updateCalendarSummaryBody(this, selectedDate)
-        })
-    }
-
-    private fun calendarMemoPreview(): View = settingsCard {
         val selectedDate = calendarSelectedDate?.takeIf { YearMonth.from(it) == currentCalendarMonth }
         addView(LinearLayout(context).apply {
             gravity = Gravity.TOP
             addView(TextView(context).apply {
-                text = "메모"
+                text = "일정 요약"
                 textSize = 17f
                 typeface = resources.pretendardBold()
                 setTextColor(resColor(R.color.text_primary))
@@ -535,7 +545,7 @@ internal class CalendarSection(private val activity: MainActivity) {
                     gravity = Gravity.END
                     isSingleLine = true
                     setTextColor(selectedDate?.let(::calendarDateTextColor) ?: resColor(R.color.forest))
-                    calendarMemoDateText = this
+                    calendarSummaryDateText = this
                 }, LinearLayout.LayoutParams(match, wrap))
                 addView(TextView(context).apply {
                     textSize = 12f
@@ -547,16 +557,31 @@ internal class CalendarSection(private val activity: MainActivity) {
                 }, LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(2) })
             }, LinearLayout.LayoutParams(0, wrap, 1f).apply { leftMargin = dp(12) })
         })
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(10), 0, 0)
+            calendarSummaryBodyContainer = this
+            updateCalendarSummaryBody(this, selectedDate)
+        })
         addView(TextView(context).apply {
-            text = selectedDate
-                ?.let { calendarTextValue(it, "memo").trim().takeIf(String::isNotBlank) }
-                ?: "메모가 없어요"
+            text = "메모"
+            textSize = 15f
+            typeface = resources.pretendardBold()
+            setTextColor(resColor(R.color.text_primary))
+            setPadding(0, dp(18), 0, 0)
+        })
+        addView(TextView(context).apply {
+            text = calendarMemoPreviewText(selectedDate)
             textSize = 14f
             setTextColor(resColor(R.color.text_secondary))
-            setPadding(0, dp(10), 0, 0)
+            setPadding(0, dp(6), 0, 0)
             calendarMemoBodyText = this
         })
     }
+
+    private fun calendarMemoPreviewText(selectedDate: LocalDate?): String = selectedDate
+        ?.let { calendarTextValue(it, "memo").trim().takeIf(String::isNotBlank) }
+        ?: "메모가 없어요"
 
     private fun updateCalendarPreviewTexts() {
         val selectedDate = calendarSelectedDate?.takeIf { YearMonth.from(it) == currentCalendarMonth }
@@ -564,12 +589,8 @@ internal class CalendarSection(private val activity: MainActivity) {
         calendarSummaryDateText?.text = dateText
         calendarSummaryDateText?.setTextColor(selectedDate?.let(::calendarDateTextColor) ?: resColor(R.color.forest))
         calendarSummaryBodyContainer?.let { updateCalendarSummaryBody(it, selectedDate) }
-        calendarMemoDateText?.text = dateText
-        calendarMemoDateText?.setTextColor(selectedDate?.let(::calendarDateTextColor) ?: resColor(R.color.forest))
         updateCalendarMemoHolidayText(selectedDate)
-        calendarMemoBodyText?.text = selectedDate
-            ?.let { calendarTextValue(it, "memo").trim().takeIf(String::isNotBlank) }
-            ?: "메모가 없어요"
+        calendarMemoBodyText?.text = calendarMemoPreviewText(selectedDate)
         updateCalendarTodayButton()
     }
 
@@ -634,6 +655,7 @@ internal class CalendarSection(private val activity: MainActivity) {
         val scrollView = ScrollView(activity).apply {
             isFillViewport = true
             setBackgroundColor(resColor(R.color.surface_alt))
+            setTag(R.id.hides_bottom_bar, true)
         }
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -726,34 +748,33 @@ internal class CalendarSection(private val activity: MainActivity) {
         }.apply {
             layoutParams = LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(14) }
         })
-        content.addView(MaterialButton(activity).apply {
-            text = "저장"
-            applyButtonHeight(BUTTON_HEIGHT_LARGE_DP)
-            setTextColor(resColor(R.color.button_on_primary))
-            backgroundTintList = ColorStateList.valueOf(resColor(R.color.button_primary))
-            setOnClickListener { view ->
-                view.confirmHaptic()
-                saveCalendarDetail(date, taskChecks, hospitalInput, medicineInput, memoInput)
-                returnToCalendarFromDetail(date, resetScroll = false)
-                showCalendarSavedSnackbar()
-            }
-            layoutParams = LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(18) }
-        })
         val deleteButton = MaterialButton(activity).apply {
-            text = "이 날짜 기록 전체 삭제"
-            setTextColor(resColor(R.color.danger))
-            backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
-            strokeColor = ColorStateList.valueOf(resColor(R.color.danger))
-            strokeWidth = dp(1)
+            text = "삭제"
+            contentDescription = "이 날짜 기록 전체 삭제"
+            applyDeleteButtonStyle()
+            iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
             applyButtonHeight(BUTTON_HEIGHT_LARGE_DP)
-            setIconResource(R.drawable.ic_delete)
-            iconTint = ColorStateList.valueOf(resColor(R.color.danger))
             setOnClickListener { view ->
                 view.clickHaptic()
                 showDeleteCalendarDateDialog(date)
             }
         }
-        content.addView(deleteButton, LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(10) })
+        // 삭제 | 저장을 한 줄에 둔다. 삭제는 내용 너비만, 저장이 나머지를 쓴다
+        content.addView(LinearLayout(activity).apply {
+            addView(deleteButton, LinearLayout.LayoutParams(wrap, wrap))
+            addView(MaterialButton(activity).apply {
+                text = "저장"
+                applyButtonHeight(BUTTON_HEIGHT_LARGE_DP)
+                setTextColor(resColor(R.color.button_on_primary))
+                backgroundTintList = ColorStateList.valueOf(resColor(R.color.button_primary))
+                setOnClickListener { view ->
+                    view.confirmHaptic()
+                    saveCalendarDetail(date, taskChecks, hospitalInput, medicineInput, memoInput)
+                    returnToCalendarFromDetail(date, resetScroll = false)
+                    showCalendarSavedSnackbar()
+                }
+            }, LinearLayout.LayoutParams(0, wrap, 1f).apply { leftMargin = dp(10) })
+        }, LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(18) })
         val updateDeleteButtonState = {
             val hasContent = taskChecks.values.any(CheckBox::isChecked) ||
                 hospitalInput.text.isNotBlank() ||
@@ -776,8 +797,9 @@ internal class CalendarSection(private val activity: MainActivity) {
     }
 
     private fun openCalendarDetail(date: LocalDate) {
+        cachedMonthContent = null // 상세를 만들며 달력 화면 참조가 바뀌므로 돌아올 땐 새로 만든다
         calendarState.openDetail(date, calendarMonthScroll?.scrollY ?: calendarScrollY)
-        activity.replaceTopContent(createCalendarDayContentView(date))
+        activity.replaceTopContentSlidingIn(createCalendarDayContentView(date))
     }
 
     private fun handleCalendarDetailBack(
@@ -854,7 +876,7 @@ internal class CalendarSection(private val activity: MainActivity) {
         calendarState.returnFromDetail(date, resetScroll)
         calendarDetailDateTitleText = null
         calendarDetailEditor = null
-        activity.replaceTopContent(createCalendarContentView())
+        activity.replaceTopContentSlidingOut(createCalendarContentView())
     }
 
     private fun showCalendarSavedSnackbar() = showCalendarFeedback("저장했어요")
@@ -985,7 +1007,9 @@ internal class CalendarSection(private val activity: MainActivity) {
         }
     }
 
-    private fun isHolidayDate(date: LocalDate): Boolean = koreanHolidays.containsKey(date)
+    // 끌 때 보이는 옆 달은 koreanHolidays(지금 달)에 없으므로 그 달 캐시도 본다
+    private fun isHolidayDate(date: LocalDate): Boolean =
+        koreanHolidays.containsKey(date) || holidayRepository.cached(YearMonth.from(date)).containsKey(date)
 
     private fun calendarSummaryItems(date: LocalDate): List<CalendarSummaryItem> {
         val checked = CalendarEntryStore.CHECKLIST_LABELS.filter { calendarCheckedValue(date, it) }
@@ -1069,6 +1093,7 @@ internal class CalendarSection(private val activity: MainActivity) {
 
     private companion object {
         const val CALENDAR_RECORD_DOT_TAG = "calendar_record_dot"
+        const val CALENDAR_DATE_CIRCLE_DP = 28
         /** 날짜 숫자 + 아이콘 두 줄(최대 6개)이 잘리지 않는 높이 */
         const val DAY_CELL_MIN_HEIGHT_DP = 64
         /** 일반 폰에서 쓰던 높이. 좁은 화면은 아래 요약 카드가 보이도록 이보다 키우지 않는다 */

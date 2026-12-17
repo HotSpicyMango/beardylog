@@ -29,4 +29,21 @@ class DisplayScaleTest {
     fun unknownStableDensityKeepsCurrent() {
         assertEquals(500, cappedDensityDpi(500, 0))
     }
+
+    @Test
+    fun defaultDpiFollowsResolution() {
+        // S23 Ultra: 최대 QHD 1440px 기준 640, 출고 FHD+ 기준 480
+        assertEquals(320, defaultDensityDpiAt(480, 640, 1440, 720)) // HD+
+        assertEquals(480, defaultDensityDpiAt(480, 640, 1440, 1080)) // FHD+
+        assertEquals(640, defaultDensityDpiAt(480, 640, 1440, 1440)) // QHD+
+        // HD+에서 화면 크기를 0.875배로 줄인 설정(280)은 하한 0.9배(288)로 맞춘다. 예전에는 FHD+ 기준 480과 비교해 432로 키웠다
+        assertEquals(288, cappedDensityDpi(280, defaultDensityDpiAt(480, 640, 1440, 720)))
+    }
+
+    @Test
+    fun defaultDpiWithoutInitProperty() {
+        assertEquals(420, defaultDensityDpiAt(420, 0, 1080, 1080)) // 해상도 그대로면 출고 값
+        assertEquals(0, defaultDensityDpiAt(420, 0, 1440, 1080)) // 해상도가 바뀌었는데 기준을 모르면 상한 없음
+        assertEquals(300, cappedDensityDpi(300, defaultDensityDpiAt(420, 0, 1440, 1080)))
+    }
 }

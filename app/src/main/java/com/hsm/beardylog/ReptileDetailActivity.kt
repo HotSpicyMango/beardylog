@@ -49,6 +49,8 @@ class ReptileDetailActivity : AppBaseActivity() {
             view.clickHaptic()
             startActivity(Intent(this, ReptileEditActivity::class.java).putExtra(ReptileEditActivity.EXTRA_ID, currentId))
         }
+        binding.deleteButton.applyDeleteButtonStyle()
+        binding.editButton.applyEditButtonStyle()
         binding.deleteButton.setOnClickListener { view ->
             view.clickHaptic()
             confirmDelete()
@@ -187,7 +189,7 @@ class ReptileDetailActivity : AppBaseActivity() {
                     showBriefToast("삭제하지 못했어요")
                 }
             }
-        }.show()
+        }.show().tintPositiveAsDanger()
 
     companion object { const val EXTRA_ID = "reptile_id" }
 }

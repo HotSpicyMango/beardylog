@@ -66,6 +66,26 @@ class WeightChartView @JvmOverloads constructor(context: Context, attrs: Attribu
     private var selectedIndex: Int? = null
     private var pulse = 0f
     private var pulseAnimator: ValueAnimator? = null
+    /** 선·점이 그려진 정도(0~1). 1이면 다 그려진 평소 상태 */
+    private var reveal = 1f
+    private var revealAnimator: ValueAnimator? = null
+
+    /**
+     * 선·면·점이 왼쪽에서 오른쪽으로 사르륵 그려진다. 부르는 즉시 숨기고 [startDelay] 뒤에 그리기 시작한다.
+     * 가로 스크롤 중 보이는 구간을 기준으로 쓸어서, 기록이 많은 긴 그래프도 같은 시간에 끝난다.
+     */
+    fun playDrawIn(startDelay: Long) {
+        revealAnimator?.cancel()
+        reveal = 0f
+        invalidate()
+        revealAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            this.startDelay = startDelay
+            duration = DRAW_IN_MS
+            interpolator = android.view.animation.DecelerateInterpolator(1.5f)
+            addUpdateListener { reveal = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
 
     /** [days]는 각 값의 기록일(epochDay). 주면 x 간격이 실제 날짜 간격을 따른다. */
     fun setValues(next: List<Float>, labels: List<String> = emptyList(), days: List<Long> = emptyList()) {
@@ -121,6 +141,14 @@ class WeightChartView @JvmOverloads constructor(context: Context, attrs: Attribu
             canvas.drawLine(left, y, right, y, gridPaint)
         }
         if (values.isEmpty()) return
+        val drawingIn = reveal < 1f
+        if (drawingIn) {
+            val scroller = parent as? View
+            val visibleLeft = (scroller?.scrollX ?: 0).toFloat()
+            val visibleWidth = (scroller?.width ?: width).toFloat()
+            canvas.save()
+            canvas.clipRect(0f, 0f, visibleLeft + visibleWidth * reveal, height.toFloat())
+        }
         linePath.reset()
         values.forEachIndexed { index, value ->
             val x = pointX(index, left, right)
@@ -162,6 +190,7 @@ class WeightChartView @JvmOverloads constructor(context: Context, attrs: Attribu
             val baseline = if (above + latestValuePaint.ascent() >= 0f) above else y + 12f * density - latestValuePaint.ascent()
             canvas.drawText(text, x, baseline, latestValuePaint)
         }
+        if (drawingIn) canvas.restore() // 날짜 라벨은 처음부터 보인다
         if (xLabels.isNotEmpty()) {
             labelPaint.textAlign = Paint.Align.CENTER
             // 날짜 간격이 고르지 않아 라벨이 몰릴 수 있으니, 최신 라벨부터 그리고 겹치는 라벨은 건너뛴다.
@@ -251,6 +280,7 @@ class WeightChartView @JvmOverloads constructor(context: Context, attrs: Attribu
     private companion object {
         // 실기기 GL_MAX_TEXTURE_SIZE는 보통 8192 이상이지만, 넉넉히 아래로 잡아둔다.
         const val MAX_CHART_WIDTH_PX = 6000
+        const val DRAW_IN_MS = 520L
     }
 }
 

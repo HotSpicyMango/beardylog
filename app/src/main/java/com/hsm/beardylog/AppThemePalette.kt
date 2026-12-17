@@ -1,7 +1,6 @@
 package com.hsm.beardylog
 
 import android.content.Context
-import android.os.Build
 import android.util.TypedValue
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.annotation.ColorRes
@@ -14,9 +13,7 @@ enum class AppThemePalette(
     val displayName: String,
     val description: String,
     @param:StyleRes val styleRes: Int,
-    @param:ColorRes val previewColorRes: Int,
-    /** 배경화면 색(Material You)은 Android 12부터 있다. 그 아래 버전에서는 목록에서 숨기고 기본으로 대신한다. */
-    val minSdk: Int = 0
+    @param:ColorRes val previewColorRes: Int
 ) {
     OCEAN(
         preferenceKey = "ocean",
@@ -24,14 +21,6 @@ enum class AppThemePalette(
         description = "기본 색",
         styleRes = R.style.Theme_Beardylog,
         previewColorRes = R.color.palette_ocean_accent
-    ),
-    SYSTEM(
-        preferenceKey = "system",
-        displayName = "시스템 색상",
-        description = "배경화면에 맞춘 색",
-        styleRes = R.style.Theme_Beardylog_System,
-        previewColorRes = R.color.palette_system_accent,
-        minSdk = Build.VERSION_CODES.S
     ),
     /** 하늘색(#97B4D6). 저장된 설정 호환을 위해 키는 "aqua" 유지. */
     AQUA(
@@ -63,14 +52,10 @@ enum class AppThemePalette(
         previewColorRes = R.color.palette_coral_accent
     );
 
-    val isAvailable: Boolean get() = Build.VERSION.SDK_INT >= minSdk
-
     companion object {
-        /** 이 기기에서 고를 수 있는 팔레트(설정 목록용). */
-        val available: List<AppThemePalette> get() = entries.filter { it.isAvailable }
-
+        /** 없어진 테마(시스템 색상 등)로 저장돼 있으면 기본으로 돌아간다. */
         fun fromPreferenceKey(key: String?): AppThemePalette =
-            entries.firstOrNull { it.preferenceKey == key && it.isAvailable } ?: OCEAN
+            entries.firstOrNull { it.preferenceKey == key } ?: OCEAN
     }
 }
 

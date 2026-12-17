@@ -315,15 +315,24 @@ internal class HomeSection(private val activity: MainActivity) {
     /** 개체를 고른 직후: 아래 내용이 위에서부터 차례로 올라와 "이 선택으로 아래가 바뀌었다"를 보여준다. */
     private fun playSelectionAnimation() {
         val interpolator = android.view.animation.DecelerateInterpolator()
+        val chart = activity.binding.weightChart
+        var chartDelay: Long? = null
         viewsBelowCard().forEachIndexed { index, view ->
+            val delay = SELECT_ANIM_FIRST_DELAY_MS + index * SELECT_ANIM_STAGGER_MS
             view.animate().cancel()
             view.alpha = 0f
             view.translationY = dp(12).toFloat()
             view.animate().alpha(1f).translationY(0f)
-                .setStartDelay(SELECT_ANIM_FIRST_DELAY_MS + index * SELECT_ANIM_STAGGER_MS)
+                .setStartDelay(delay)
                 .setDuration(SELECT_ANIM_MS).setInterpolator(interpolator).start()
+            if (chartDelay == null && view.isAncestorOf(chart)) chartDelay = delay + SELECT_ANIM_MS
         }
+        // 그래프가 든 칸이 다 올라온 뒤 선이 그려진다
+        chartDelay?.let(chart::playDrawIn)
     }
+
+    private fun View.isAncestorOf(child: View): Boolean =
+        this === child || generateSequence(child.parent) { it.parent }.any { it === this }
 
     private fun profileMeta(reptile: Reptile): String = buildList {
         addAll(listOf(reptile.species, reptile.morph).filter { it.isNotBlank() })
@@ -409,7 +418,8 @@ internal class HomeSection(private val activity: MainActivity) {
 
     private fun toggleProfileCurtain() {
         curtain?.let { it.close(); return }
-        if (activity.reptiles.isEmpty()) return
+        // 닫히는 중에 다시 열면 두 애니메이션이 같은 카드를 두고 다툰다. 닫힘이 끝난 뒤에 열 수 있다.
+        if (closingCurtain != null || activity.reptiles.isEmpty()) return
         curtain = ProfileCurtain().also { it.open() }
     }
 
@@ -467,6 +477,41 @@ internal class HomeSection(private val activity: MainActivity) {
         private var query = ""
         private var animator: android.animation.ValueAnimator? = null
         private var closing = false
+        /** 펼침 정도(0~1). 높이는 열 때 한 번만 정하고, 카드의 둥근 테두리(outline)만 이만큼 늘여 보여 준다.
+         *  매 프레임 높이를 바꾸면 화면 전체 레이아웃을 다시 계산해 120Hz에서 프레임이 떨어진다. */
+        private var reveal = 0f
+        private var collapsedCardHeight = 0
+        private val cornerRadius = activity.resources.getDimension(R.dimen.card_corner_radius)
+        private val originalOutlineProvider = card.outlineProvider
+        private val originalClipToOutline = card.clipToOutline
+        private fun revealedHeight() = collapsedCardHeight + (container.layoutParams.height.coerceAtLeast(0) * reveal).toInt()
+        private val revealOutline = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                outline.setRoundRect(0, 0, view.width, revealedHeight(), cornerRadius)
+            }
+        }
+        /** 카드 자체 테두리는 전체 높이에 그려져 펼치는 동안 아래 끝이 잘린다. 보이는 범위의 아래 둥근 끝만 같은 색으로 덧그린다. */
+        private val revealStroke = object : android.graphics.drawable.Drawable() {
+            private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE }
+            override fun draw(canvas: android.graphics.Canvas) {
+                val width = card.strokeWidth.toFloat()
+                val color = card.strokeColorStateList?.defaultColor ?: return
+                if (width <= 0f || reveal >= 1f) return
+                val bottom = revealedHeight().toFloat()
+                val inset = width / 2
+                val r = (cornerRadius - inset).coerceAtLeast(0f)
+                paint.strokeWidth = width
+                paint.color = color
+                canvas.save()
+                canvas.clipRect(0f, bottom - cornerRadius - width, card.width.toFloat(), bottom) // 위쪽은 카드 테두리와 겹쳐 그리지 않는다
+                canvas.drawRoundRect(inset, inset, card.width - inset, bottom - inset, r, r, paint)
+                canvas.restore()
+            }
+            override fun setAlpha(alpha: Int) = Unit
+            override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) = Unit
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+        }
         /** 커튼이 덮는 동안 흐리게 한 주변 뷰와, 카드가 부모 밖으로 나가도 잘리지 않게 바꾼 부모들 */
         private val dimmed = mutableListOf<View>()
         private val unclipped = mutableListOf<android.view.ViewGroup>()
@@ -620,10 +665,18 @@ internal class HomeSection(private val activity: MainActivity) {
 
             liftAboveSiblings()
             lifted.forEach { it.translationZ = dp(8).toFloat() }
+            collapsedCardHeight = card.height
+            reveal = 0f
+            card.outlineProvider = revealOutline
+            card.clipToOutline = true
             container.visibility = View.VISIBLE
-            setHeight(0)
+            setHeight(target)
+            card.overlay.remove(revealStroke)
+            card.overlay.add(revealStroke)
+            revealStroke.setBounds(0, 0, card.width, collapsedCardHeight + target) // 그리기는 보이는 높이만큼만 한다
+            applyReveal()
             activity.binding.currentProfileSwitcher.stateDescriptionCompat("펼쳐짐")
-            animateTo(target, CURTAIN_OPEN_MS, android.view.animation.DecelerateInterpolator(1.6f)) {}
+            animateTo(1f, CURTAIN_OPEN_MS, CURTAIN_OPEN_INTERPOLATOR) {}
         }
 
         fun close() {
@@ -637,7 +690,13 @@ internal class HomeSection(private val activity: MainActivity) {
                 focused.clearFocus()
             }
             activity.binding.currentProfileSwitcher.stateDescriptionCompat(null)
-            animateTo(0, CURTAIN_CLOSE_MS, android.view.animation.AccelerateDecelerateInterpolator()) {
+            animateTo(0f, CURTAIN_CLOSE_MS, CURTAIN_CLOSE_INTERPOLATOR) {
+                setHeight(0)
+                card.overlay.remove(revealStroke)
+                card.outlineProvider = originalOutlineProvider
+                card.clipToOutline = originalClipToOutline
+                scroll.alpha = 1f
+                scroll.translationY = 0f
                 container.visibility = View.GONE
                 lifted.forEach { it.translationZ = 0f }
                 lifted.clear()
@@ -657,23 +716,32 @@ internal class HomeSection(private val activity: MainActivity) {
             card.layoutParams = cardParams
         }
 
-        private fun animateTo(target: Int, duration: Long, interpolator: android.animation.TimeInterpolator, end: () -> Unit) {
+        /** 펼친 정도만큼 카드 테두리를 늘이고, 목록은 살짝 위에서 내려오며 나타나게 한다. 레이아웃은 건드리지 않는다. */
+        private fun applyReveal() {
+            card.invalidateOutline()
+            revealStroke.invalidateSelf()
+            scroll.alpha = ((reveal - 0.15f) / 0.85f).coerceIn(0f, 1f)
+            scroll.translationY = -dp(CURTAIN_CONTENT_SHIFT_DP) * (1f - reveal)
+        }
+
+        private fun animateTo(target: Float, duration: Long, interpolator: android.animation.TimeInterpolator, end: () -> Unit) {
             animator?.cancel()
-            val from = container.layoutParams.height.coerceAtLeast(0)
+            val from = reveal
             val fromDim = dimmed.firstOrNull()?.alpha ?: 1f
             val below = viewsBelowCard()
             val fromLevel = profileChevron.level
-            val toLevel = if (target > 0) 10000 else 0
+            val toLevel = if (target > 0f) 10000 else 0
             animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
                 this.duration = duration
                 this.interpolator = interpolator
                 addUpdateListener {
                     val t = it.animatedValue as Float
-                    setHeight((from + (target - from) * t).toInt())
+                    reveal = from + (target - from) * t
+                    applyReveal()
                     // 개체를 골라 닫힐 때(onClosed 있음)는 아래 내용을 감춰 두었다가 선택 애니메이션이 차례로 띄운다
-                    val hideBelow = target == 0 && onClosed != null
+                    val hideBelow = target == 0f && onClosed != null
                     dimmed.forEach { view ->
-                        val toDim = if (target > 0) CURTAIN_DIM_ALPHA else if (hideBelow && view in below) 0f else 1f
+                        val toDim = if (target > 0f) CURTAIN_DIM_ALPHA else if (hideBelow && view in below) 0f else 1f
                         view.alpha = fromDim + (toDim - fromDim) * t
                     }
                     profileChevron.level = (fromLevel + (toLevel - fromLevel) * t).toInt()
@@ -1008,8 +1076,12 @@ internal class HomeSection(private val activity: MainActivity) {
         private const val SELECT_ANIM_STAGGER_MS = 45L
         /** M3 바텀시트 최대 폭(640dp). 태블릿에서 칸 수를 이 폭 기준으로 센다. */
         private const val PROFILE_SEARCH_THRESHOLD = 8
-        private const val CURTAIN_OPEN_MS = 280L
-        private const val CURTAIN_CLOSE_MS = 220L
+        private const val CURTAIN_OPEN_MS = 340L
+        private const val CURTAIN_CLOSE_MS = 260L
+        /** 열기: 빠르게 펼쳐지다 끝에서 길게 감속. 닫기: 부드럽게 출발해 부드럽게 말려 들어간다 */
+        private val CURTAIN_OPEN_INTERPOLATOR = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
+        private val CURTAIN_CLOSE_INTERPOLATOR = android.view.animation.PathInterpolator(0.4f, 0f, 0.2f, 1f)
+        private const val CURTAIN_CONTENT_SHIFT_DP = 12
         /** 커튼이 덮는 동안 나머지 홈 내용의 불투명도 */
         private const val CURTAIN_DIM_ALPHA = 0.3f
         private const val CURTAIN_TOUCH_NONE = 0

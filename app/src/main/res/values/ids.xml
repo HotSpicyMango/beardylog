@@ -5,4 +5,5 @@
     <item name="calendar_next_month_button" type="id" />
     <item name="bottom_bar_clearance_base" type="id" />
     <item name="wide_two_pane" type="id" />
+    <item name="hides_bottom_bar" type="id" />
 </resources>

@@ -4,6 +4,9 @@ import com.google.android.material.card.MaterialCardView
 import android.widget.LinearLayout
 import android.view.ViewGroup
 import android.content.Context
+import android.content.DialogInterface
+import androidx.appcompat.app.AlertDialog
+import android.content.res.ColorStateList
 import android.content.res.Resources
 import android.graphics.Typeface
 import android.graphics.Rect
@@ -30,6 +33,8 @@ import androidx.core.view.WindowInsetsCompat
 internal const val PAGE_OPEN_MS = 380L
 private const val PAGE_OPEN_FALLBACK_MS = 500L
 internal fun pageOpenInterpolator() = android.view.animation.PathInterpolator(0.22f, 0.25f, 0f, 1f)
+/** 손을 뗀 뒤 마저 움직이는 애니메이션용: 놓은 순간의 빠르기로 바로 출발해 부드럽게 멈춘다(기본 곡선은 천천히 출발해 툭 끊겨 보임). */
+internal fun gestureSettleInterpolator() = android.view.animation.PathInterpolator(0.1f, 0.6f, 0.2f, 1f)
 
 abstract class AppBaseActivity : AppCompatActivity() {
     /** 화면에 하단 고정 바(예: BottomNavigationView)가 있으면 이 뷰를 반환해서
@@ -127,7 +132,7 @@ abstract class AppBaseActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         val page = contentRoot()
-        if (page.translationX < 0f) page.animate().translationX(0f).setDuration(BACK_SLIDE_FINISH_MS).start()
+        if (page.translationX < 0f) page.animate().translationX(0f).setDuration(BACK_SLIDE_FINISH_MS).setInterpolator(gestureSettleInterpolator()).start()
     }
 
     override fun onDestroy() {
@@ -169,9 +174,9 @@ abstract class AppBaseActivity : AppCompatActivity() {
                 if (!swiping) return
                 swiping = false
                 val page = contentRoot()
-                page.animate().translationX(0f).setDuration(BACK_SLIDE_FINISH_MS).start()
+                page.animate().translationX(0f).setDuration(BACK_SLIDE_FINISH_MS).setInterpolator(gestureSettleInterpolator()).start()
                 activityBehind()?.contentRoot()?.let { behind ->
-                    behind.animate().translationX(-page.width * BACK_SLIDE_PARALLAX).setDuration(BACK_SLIDE_FINISH_MS)
+                    behind.animate().translationX(-page.width * BACK_SLIDE_PARALLAX).setDuration(BACK_SLIDE_FINISH_MS).setInterpolator(gestureSettleInterpolator())
                         .withEndAction { behind.translationX = 0f }.start()
                 }
             }
@@ -185,8 +190,8 @@ abstract class AppBaseActivity : AppCompatActivity() {
                 val behind = activityBehind()?.contentRoot()
                 // 버튼으로 닫을 때도 같은 위치에서 시작하도록 뒤 화면을 먼저 왼쪽에 둔다
                 if (page.translationX == 0f) behind?.translationX = -page.width * BACK_SLIDE_PARALLAX
-                behind?.animate()?.translationX(0f)?.setDuration(BACK_SLIDE_FINISH_MS)?.start()
-                page.animate().translationX(page.width.toFloat()).setDuration(BACK_SLIDE_FINISH_MS).withEndAction {
+                behind?.animate()?.translationX(0f)?.setDuration(BACK_SLIDE_FINISH_MS)?.setInterpolator(gestureSettleInterpolator())?.start()
+                page.animate().translationX(page.width.toFloat()).setDuration(BACK_SLIDE_FINISH_MS).setInterpolator(gestureSettleInterpolator()).withEndAction {
                     behind?.translationX = 0f
                     // 이미 밀려난 화면에 닫기 애니메이션을 한 번 더 입히지 않는다
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -218,7 +223,7 @@ abstract class AppBaseActivity : AppCompatActivity() {
     private companion object {
         /** 밀어서 닫기 화면들이 쌓인 순서(아래→위). 닫힐 때 뒤 화면을 찾는 데 쓴다. */
         val openActivities = mutableListOf<java.lang.ref.WeakReference<AppBaseActivity>>()
-        const val BACK_SLIDE_FINISH_MS = 160L
+        const val BACK_SLIDE_FINISH_MS = 220L
         const val BACK_SLIDE_PARALLAX = 0.25f
     }
 
@@ -382,13 +387,45 @@ internal fun cappedDensityDpi(currentDpi: Int, stableDpi: Int): Int {
 }
 
 /**
+ * 지금 해상도에서의 기기 기본(출고) DPI. 0이면 알 수 없어 화면 크기 상한을 쓰지 않는다.
+ * DENSITY_DEVICE_STABLE은 기본 해상도 기준 값이라, 삼성처럼 해상도를 낮출 수 있는 기기에서 그대로 비교하면
+ * HD+(720px)에서 사용자가 화면을 크게 축소한 것으로 잘못 보고 UI를 1.5배로 키운다.
+ * 삼성은 최대 해상도 기준 DPI(ro.sf.init.lcd_density)를 따로 두므로 그 값을 현재 해상도 비율로 줄여 쓴다.
+ */
+internal fun defaultDensityDpiAt(stableDpi: Int, initDpi: Int, nativeShortPx: Int, currentShortPx: Int): Int = when {
+    nativeShortPx <= 0 || currentShortPx <= 0 -> stableDpi
+    initDpi > 0 -> kotlin.math.round(initDpi.toFloat() * currentShortPx / nativeShortPx).toInt()
+    currentShortPx == nativeShortPx -> stableDpi
+    else -> 0 // 해상도가 바뀌었는데 기준을 모르면 잘못 키우는 것보다 설정을 그대로 따르는 편이 낫다
+}
+
+private fun Context.defaultDensityDpi(): Int {
+    val stable = android.util.DisplayMetrics.DENSITY_DEVICE_STABLE
+    // attachBaseContext 시점엔 액티비티 컨텍스트가 아직 붙지 않아 여기서 DisplayManager를 만들면 NPE가 난다
+    val display = applicationContext.getSystemService(android.hardware.display.DisplayManager::class.java)
+        ?.getDisplay(android.view.Display.DEFAULT_DISPLAY) ?: return stable
+    val real = android.util.DisplayMetrics().also { @Suppress("DEPRECATION") display.getRealMetrics(it) }
+    // 공개 API가 없어 리플렉션으로 읽는다. 실패하면 0(없음)으로 본다.
+    val initDpi = runCatching {
+        Class.forName("android.os.SystemProperties").getMethod("getInt", String::class.java, Int::class.javaPrimitiveType)
+            .invoke(null, "ro.sf.init.lcd_density", 0) as Int
+    }.getOrDefault(0)
+    return defaultDensityDpiAt(
+        stable, initDpi,
+        // 삼성은 해상도를 바꾸면 현재 모드 자체가 720px 모드로 바뀌므로, 지원 모드 중 가장 큰 해상도를 최대 해상도로 본다
+        display.supportedModes.maxOfOrNull { minOf(it.physicalWidth, it.physicalHeight) } ?: 0,
+        minOf(real.widthPixels, real.heightPixels),
+    )
+}
+
+/**
  * 화면 크기 설정을 [MIN_DISPLAY_SCALE]~[MAX_DISPLAY_SCALE]배 안에서만 따르는 Context. 범위를 벗어난 설정이면 DPI를 가까운 한계로 맞춘다.
  * DPI만 바꾸면 화면 폭·높이(dp)가 원래 값으로 남아 w600dp 같은 넓은 화면 판단이 어긋나므로 같은 비율로 다시 계산한다.
  * fontScale은 건드리지 않아 글꼴 크기 설정(접근성)은 유지된다.
  */
 private fun Context.withMaxDisplayScale(): Context {
     val current = resources.configuration
-    val target = cappedDensityDpi(current.densityDpi, android.util.DisplayMetrics.DENSITY_DEVICE_STABLE)
+    val target = cappedDensityDpi(current.densityDpi, defaultDensityDpi())
     if (current.densityDpi == target) return this
     val scale = current.densityDpi.toFloat() / target
     val config = android.content.res.Configuration(current).apply {
@@ -586,4 +623,31 @@ internal fun MaterialButton.applyButtonHeight(heightDp: Int) {
     val px = (heightDp * resources.displayMetrics.density).toInt()
     minHeight = px
     minimumHeight = px
+}
+
+/** 앱 공통 삭제 버튼 모양: 표면색 바탕 + 위험색 테두리·글자·휴지통 아이콘. 높이는 놓인 자리에 맞춰 호출부에서 정한다. */
+internal fun MaterialButton.applyDeleteButtonStyle() {
+    val danger = ColorStateList.valueOf(context.appColor(R.color.danger))
+    setTextColor(danger)
+    strokeColor = danger
+    strokeWidth = context.dp(1)
+    backgroundTintList = ColorStateList.valueOf(context.appColor(R.color.surface_card))
+    setIconResource(R.drawable.ic_delete)
+    iconTint = danger
+}
+
+/** 앱 공통 수정 버튼 모양: 삭제 버튼과 같은 틀에 강조색 + 연필 아이콘. */
+internal fun MaterialButton.applyEditButtonStyle() {
+    val accent = ColorStateList.valueOf(context.appColor(R.color.forest))
+    setTextColor(accent)
+    strokeColor = accent
+    strokeWidth = context.dp(1)
+    backgroundTintList = ColorStateList.valueOf(context.appColor(R.color.surface_card))
+    setIconResource(R.drawable.ic_edit)
+    iconTint = accent
+}
+
+/** 삭제 확인창의 확인 버튼을 위험색으로. */
+internal fun AlertDialog.tintPositiveAsDanger() {
+    getButton(DialogInterface.BUTTON_POSITIVE).setTextColor(context.appColor(R.color.danger))
 }

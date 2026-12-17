@@ -3,7 +3,6 @@ package com.hsm.beardylog
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import android.app.Dialog
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -172,8 +171,7 @@ class MemorialAlbumActivity : AppBaseActivity() {
 
         val deleteButton: MaterialButton = MaterialButton(this)
         deleteButton.text = "삭제"
-        deleteButton.setTextColor(Color.WHITE)
-        deleteButton.backgroundTintList = ColorStateList.valueOf(resColor(R.color.danger))
+        deleteButton.applyDeleteButtonStyle()
         deleteButton.setOnClickListener { view ->
             view.clickHaptic()
             val photo = viewerPhotos.getOrNull(currentPosition)
@@ -203,7 +201,7 @@ class MemorialAlbumActivity : AppBaseActivity() {
         root.scaleX = 0.96f
         root.scaleY = 0.96f
         dialog.show()
-        root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(ENTRANCE_ANIMATION_MS).start()
+        root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(ENTRANCE_ANIMATION_MS).setInterpolator(pageOpenInterpolator()).start()
     }
 
     private fun applyDismissProgress(root: View, dy: Float) {
@@ -217,9 +215,9 @@ class MemorialAlbumActivity : AppBaseActivity() {
         val shouldDismiss = abs(dy) > dp(DISMISS_DISTANCE_DP) || abs(velocityY) > DISMISS_FLING_VELOCITY
         if (shouldDismiss) {
             val target = if (dy < 0) -root.height.toFloat() - dp(40) else root.height.toFloat() + dp(40)
-            root.animate().translationY(target).alpha(0f).setDuration(DISMISS_ANIMATION_MS).withEndAction { dialog.dismiss() }.start()
+            root.animate().translationY(target).alpha(0f).setDuration(DISMISS_ANIMATION_MS).setInterpolator(gestureSettleInterpolator()).withEndAction { dialog.dismiss() }.start()
         } else {
-            root.animate().translationY(0f).alpha(1f).setDuration(SPRING_BACK_ANIMATION_MS).start()
+            root.animate().translationY(0f).alpha(1f).setDuration(SPRING_BACK_ANIMATION_MS).setInterpolator(gestureSettleInterpolator()).start()
         }
     }
 
@@ -274,7 +272,7 @@ class MemorialAlbumActivity : AppBaseActivity() {
                         showBriefToast("사진을 삭제하지 못했어요")
                     }
                 }
-            }.show()
+            }.show().tintPositiveAsDanger()
     }
 
     private fun resColor(resId: Int): Int = appColor(resId)
@@ -284,8 +282,8 @@ class MemorialAlbumActivity : AppBaseActivity() {
         private const val MAX_PHOTOS_PER_PICK = 20
         private const val MIN_PHOTO_CELL_DP = 120
         private const val ENTRANCE_ANIMATION_MS = 220L
-        private const val DISMISS_ANIMATION_MS = 200L
-        private const val SPRING_BACK_ANIMATION_MS = 220L
+        private const val DISMISS_ANIMATION_MS = 240L
+        private const val SPRING_BACK_ANIMATION_MS = 260L
         private const val DISMISS_DISTANCE_DP = 120
         private const val DISMISS_FLING_VELOCITY = 1400f
     }

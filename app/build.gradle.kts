@@ -34,9 +34,9 @@ android {
         applicationId = "com.hsm.beardylog"
         minSdk = 28
         targetSdk = 37
-        versionCode = 36
-        versionName = "2.1.0-b1"
-//      12/17
+        versionCode = 37
+        versionName = "2.1.0-b2"
+//      12/18
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // 마이그레이션 테스트가 옛 버전 스키마를 불러올 수 있도록 Room이 버전별 스키마를 내보낸다.
         javaCompileOptions {

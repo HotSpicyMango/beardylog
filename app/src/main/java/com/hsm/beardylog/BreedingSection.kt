@@ -2,7 +2,6 @@ package com.hsm.beardylog
 
 import android.app.DatePickerDialog
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.text.InputFilter
 import android.text.InputType
 import android.view.Gravity
@@ -103,7 +102,7 @@ internal class BreedingSection(private val activity: MainActivity) {
                 paneScroll
             )
         }
-        return if (pair != null) createDetailView(pair) else createListView()
+        return if (pair != null) createDetailView(pair).apply { setTag(R.id.hides_bottom_bar, true) } else createListView()
     }
 
     private fun sortedPairs(): List<BreedingPair> =
@@ -353,10 +352,7 @@ internal class BreedingSection(private val activity: MainActivity) {
             minWidth = 0
             minimumWidth = 0
             applyButtonHeight(BUTTON_HEIGHT_COMPACT_DP)
-            strokeWidth = dp(1)
-            strokeColor = ColorStateList.valueOf(resColor(R.color.forest))
-            setTextColor(resColor(R.color.forest))
-            backgroundTintList = ColorStateList.valueOf(resColor(R.color.surface_card))
+            applyEditButtonStyle()
             setOnClickListener { view ->
                 view.clickHaptic()
                 editMatingDate(pair)
@@ -408,10 +404,7 @@ internal class BreedingSection(private val activity: MainActivity) {
 
         content.addView(MaterialButton(activity, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = "브리딩 기록 삭제"
-            setTextColor(resColor(R.color.danger))
-            backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
-            strokeColor = ColorStateList.valueOf(resColor(R.color.danger))
-            strokeWidth = dp(1)
+            applyDeleteButtonStyle()
             applyButtonHeight(BUTTON_HEIGHT_LARGE_DP)
             setOnClickListener { view ->
                 view.clickHaptic()
@@ -549,10 +542,8 @@ internal class BreedingSection(private val activity: MainActivity) {
             minWidth = 0
             minimumWidth = 0
             applyButtonHeight(BUTTON_HEIGHT_COMPACT_DP)
-            strokeWidth = dp(1)
-            strokeColor = ColorStateList.valueOf(resColor(R.color.danger))
-            setTextColor(resColor(R.color.danger))
-            backgroundTintList = ColorStateList.valueOf(resColor(R.color.surface_card))
+            applyDeleteButtonStyle()
+            icon = null // 세 버튼이 폭을 나눠 쓰는 줄이라 아이콘까지 넣으면 좁은 화면에서 글자가 잘린다
             setOnClickListener { view ->
                 view.clickHaptic()
                 confirmDeleteClutch(clutch)

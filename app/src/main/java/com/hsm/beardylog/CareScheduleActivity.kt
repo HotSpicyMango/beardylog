@@ -236,6 +236,7 @@ class CareScheduleActivity : AppBaseActivity() {
                 actions.addView(MaterialButton(this@CareScheduleActivity, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                     text = "수정"
                     applyScheduleActionButtonStyle(R.color.forest)
+                    applyEditButtonStyle()
                     setOnClickListener { view ->
                         view.clickHaptic()
                         beginEdit(schedule)
@@ -244,6 +245,7 @@ class CareScheduleActivity : AppBaseActivity() {
                 actions.addView(MaterialButton(this@CareScheduleActivity, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                     text = "삭제"
                     applyScheduleActionButtonStyle(R.color.danger)
+                    applyDeleteButtonStyle()
                     setOnClickListener { view ->
                         view.clickHaptic()
                         confirmDelete(schedule)
@@ -338,6 +340,7 @@ class CareScheduleActivity : AppBaseActivity() {
                 }
             }
             .show()
+            .tintPositiveAsDanger()
     }
 
     private fun requestClose() {

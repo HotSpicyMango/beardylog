@@ -2,7 +2,6 @@ package com.hsm.beardylog
 
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -76,7 +75,7 @@ internal class MemorialSection(private val activity: MainActivity) {
                 paneScroll
             )
         }
-        return if (detailReptile != null) createMemorialDetailView(detailReptile) else createMemorialListView()
+        return if (detailReptile != null) createMemorialDetailView(detailReptile).apply { setTag(R.id.hides_bottom_bar, true) } else createMemorialListView()
     }
 
     private fun deceasedReptiles(): List<Reptile> =
@@ -306,13 +305,8 @@ internal class MemorialSection(private val activity: MainActivity) {
         }, LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(12) })
         content.addView(MaterialButton(activity).apply {
             text = "추억 프로필 삭제"
-            setTextColor(resColor(R.color.danger))
-            backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
-            strokeColor = ColorStateList.valueOf(resColor(R.color.danger))
-            strokeWidth = dp(1)
+            applyDeleteButtonStyle()
             applyButtonHeight(BUTTON_HEIGHT_LARGE_DP)
-            setIconResource(R.drawable.ic_delete)
-            iconTint = ColorStateList.valueOf(resColor(R.color.danger))
             setOnClickListener { view ->
                 view.clickHaptic()
                 confirmDeleteMemorialProfile(reptile)

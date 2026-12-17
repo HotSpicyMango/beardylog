@@ -66,16 +66,6 @@
     <color name="palette_aqua_text_primary">#16202B</color>
     <color name="palette_aqua_text_secondary">#5B6878</color>
 
-    <!-- 시스템 색상: Android 12+는 values-v31 / values-night-v31에서 배경화면 색으로 덮는다. 그 아래 버전은 기본 팔레트를 쓴다(설정에서도 숨김) -->
-    <color name="palette_system_accent">@color/palette_ocean_accent</color>
-    <color name="palette_system_container">@color/palette_ocean_container</color>
-    <color name="palette_system_background">@color/palette_ocean_background</color>
-    <color name="palette_system_surface">@color/palette_ocean_surface</color>
-    <color name="palette_system_button">@color/palette_ocean_button</color>
-    <color name="palette_system_on_button">@color/palette_ocean_on_button</color>
-    <color name="palette_system_text_primary">@color/palette_ocean_text_primary</color>
-    <color name="palette_system_text_secondary">@color/palette_ocean_text_secondary</color>
-
     <!-- 사진 없는 개체의 기본 이미지(무채색, 테마 무관) -->
     <color name="placeholder_eye">#FFFFFF</color>
     <color name="placeholder_pupil">#4A4A4A</color>

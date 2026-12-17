@@ -201,8 +201,8 @@ internal class SettingsSection(private val activity: MainActivity) {
         }
         // 예측 뒤로가기 제스처를 끝까지 한 경우: 남은 이동을 마저 보여준 뒤, 뒤에 깔아 둔 메뉴를 그대로 본 화면으로 쓴다
         backPreview = null
-        page.animate().translationX(page.width.toFloat()).setDuration(BACK_FINISH_DURATION_MS).start()
-        menu.animate().translationX(0f).setDuration(BACK_FINISH_DURATION_MS).withEndAction {
+        page.animate().translationX(page.width.toFloat()).setDuration(BACK_FINISH_DURATION_MS).setInterpolator(gestureSettleInterpolator()).start()
+        menu.animate().translationX(0f).setDuration(BACK_FINISH_DURATION_MS).setInterpolator(gestureSettleInterpolator()).withEndAction {
             (menu.parent as? ViewGroup)?.removeView(menu)
             page.translationX = 0f
             // 애니메이션 사이에 다른 탭으로 옮겼거나 이미 닫혔으면 손대지 않는다
@@ -252,8 +252,8 @@ internal class SettingsSection(private val activity: MainActivity) {
         backPreview = null
         val page = activity.currentTopContent
         val width = (page?.width ?: menu.width).toFloat()
-        page?.animate()?.translationX(0f)?.setDuration(BACK_FINISH_DURATION_MS)?.start()
-        menu.animate().translationX(-width * BACK_PARALLAX).setDuration(BACK_FINISH_DURATION_MS).withEndAction {
+        page?.animate()?.translationX(0f)?.setDuration(BACK_FINISH_DURATION_MS)?.setInterpolator(gestureSettleInterpolator())?.start()
+        menu.animate().translationX(-width * BACK_PARALLAX).setDuration(BACK_FINISH_DURATION_MS).setInterpolator(gestureSettleInterpolator()).withEndAction {
             (menu.parent as? ViewGroup)?.removeView(menu)
         }.start()
     }
@@ -282,6 +282,7 @@ internal class SettingsSection(private val activity: MainActivity) {
             content.addView(settingsMenuCard(selected = null))
             bindCollapsingHeader(scrollView, header = content.getChildAt(0), bar = bar)
         } else {
+            scrollView.setTag(R.id.hides_bottom_bar, true)
             val bar = CollapsingBar(page.title)
             content.addPageContent(page, showBack = true, bar = bar)
             bindCollapsingHeader(scrollView, header = content.getChildAt(0), bar = bar)
@@ -620,7 +621,7 @@ internal class SettingsSection(private val activity: MainActivity) {
         })
 
         val selectedPalette = AppThemePreferences.selected(context)
-        AppThemePalette.available.forEachIndexed { index, palette ->
+        AppThemePalette.entries.forEachIndexed { index, palette ->
             if (index > 0) addView(themeOptionDivider())
             addView(themeOptionRow(palette, palette == selectedPalette))
         }
@@ -1704,7 +1705,7 @@ internal class SettingsSection(private val activity: MainActivity) {
         const val GOOGLE_DEVELOPER_ERROR_STATUS_CODE = 10
         const val DISABLED_BUTTON_ALPHA = 0.45f
         const val THEME_TRANSITION_DURATION_MS = 450L
-        const val BACK_FINISH_DURATION_MS = 160L
+        const val BACK_FINISH_DURATION_MS = 220L
         /** 뒤에서 들어오는 메뉴가 시작하는 위치(화면 폭 대비). 하위 화면보다 덜 움직여 깊이감을 준다. */
         const val BACK_PARALLAX = 0.25f
         var pendingThemeTransitionBitmap: Bitmap? = null

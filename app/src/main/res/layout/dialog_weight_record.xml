@@ -65,12 +65,10 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/deleteButton"
-            style="@style/Widget.Material3.Button.TextButton"
+            style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="-12dp"
             android:text="삭제"
-            android:textColor="?attr/beardyDanger"
             android:visibility="gone" />
 
         <Space

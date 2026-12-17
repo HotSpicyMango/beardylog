@@ -189,6 +189,7 @@ class WeightHistoryActivity : AppBaseActivity() {
                 }
             }.show()
         }
+        sheetBinding.deleteButton.applyDeleteButtonStyle()
         sheetBinding.deleteButton.visibility = if (editing == null) View.GONE else View.VISIBLE
         sheetBinding.deleteButton.setOnClickListener { view ->
             view.clickHaptic()
@@ -330,6 +331,7 @@ class WeightHistoryActivity : AppBaseActivity() {
                 }
             }
             .show()
+            .tintPositiveAsDanger()
     }
 
 

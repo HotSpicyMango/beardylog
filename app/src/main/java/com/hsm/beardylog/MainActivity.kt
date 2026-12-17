@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.animation.doOnEnd
 import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
 import androidx.core.widget.NestedScrollView
 import androidx.recyclerview.widget.RecyclerView
 import androidx.lifecycle.ViewModelProvider
@@ -177,12 +178,13 @@ class MainActivity : AppBaseActivity() {
     private fun applyBottomBarClearance(content: View) {
         applyWideContentWidth(content)
         val wrapper = binding.bottomNavWrapper ?: return // 넓은 화면은 레일이 옆에 있어 가릴 것이 없다
+        val barHeight = if (content.getTag(R.id.hides_bottom_bar) == true) 0 else wrapper.height
         // ScrollView는 자기 아래 여백을 빼고 "더 스크롤할 게 있는지" 따져서, 내용이 여백만큼만 넘치는 화면에선
         // 눌리는 항목 위에서 시작한 드래그를 가로채지 못한다(테마 선택 화면이 안 밀리던 원인). 그래서 여백은 안쪽 내용에 준다.
         val padded = (content as? ScrollView)?.getChildAt(0) ?: content
         val base = padded.getTag(R.id.bottom_bar_clearance_base) as? Int
             ?: padded.paddingBottom.also { padded.setTag(R.id.bottom_bar_clearance_base, it) }
-        padded.setPadding(padded.paddingLeft, padded.paddingTop, padded.paddingRight, base + wrapper.height)
+        padded.setPadding(padded.paddingLeft, padded.paddingTop, padded.paddingRight, base + barHeight)
         if (content is ViewGroup && (content is ScrollView || content is NestedScrollView || content is RecyclerView)) {
             content.clipToPadding = false
             // 일반 ScrollView는 중첩 스크롤이 기본으로 꺼져 있어 CoordinatorLayout까지 스크롤이 전달되지 않는다
@@ -228,6 +230,8 @@ class MainActivity : AppBaseActivity() {
         })
     }
 
+    private var finishingTabBackPreview = false
+
     /** 브리딩·추억공간·달력 상세의 예측 뒤로가기 동안 뒤에 깔아 두는 목록 화면. 설정 하위 화면과 같은 움직임이다. */
     private var tabBackPreview: View? = null
 
@@ -266,8 +270,8 @@ class MainActivity : AppBaseActivity() {
         val preview = tabBackPreview ?: return
         tabBackPreview = null
         val width = (currentTopContent?.width ?: preview.width).toFloat()
-        currentTopContent?.animate()?.translationX(0f)?.setDuration(TAB_BACK_FINISH_MS)?.start()
-        preview.animate().translationX(-width * TAB_BACK_PARALLAX).setDuration(TAB_BACK_FINISH_MS).withEndAction {
+        currentTopContent?.animate()?.translationX(0f)?.setDuration(TAB_BACK_FINISH_MS)?.setInterpolator(gestureSettleInterpolator())?.start()
+        preview.animate().translationX(-width * TAB_BACK_PARALLAX).setDuration(TAB_BACK_FINISH_MS).setInterpolator(gestureSettleInterpolator()).withEndAction {
             (preview.parent as? ViewGroup)?.removeView(preview)
         }.start()
     }
@@ -277,11 +281,15 @@ class MainActivity : AppBaseActivity() {
         val preview = tabBackPreview ?: return false
         val page = currentTopContent ?: return false
         tabBackPreview = null
-        preview.animate().translationX(0f).setDuration(TAB_BACK_FINISH_MS).start()
-        page.animate().translationX(page.width.toFloat()).setDuration(TAB_BACK_FINISH_MS).withEndAction {
+        preview.animate().translationX(0f).setDuration(TAB_BACK_FINISH_MS).setInterpolator(gestureSettleInterpolator()).start()
+        page.animate().translationX(page.width.toFloat()).setDuration(TAB_BACK_FINISH_MS).setInterpolator(gestureSettleInterpolator()).withEndAction {
             (preview.parent as? ViewGroup)?.removeView(preview)
             page.translationX = 0f
-            if (currentTopContent === page) handleMainBackPressed()
+            if (currentTopContent === page) {
+                // 제스처가 이미 닫히는 움직임을 다 보여 줬으니, 닫는 쪽에서 같은 애니메이션을 또 하지 않게 한다
+                finishingTabBackPreview = true
+                try { handleMainBackPressed() } finally { finishingTabBackPreview = false }
+            }
         }.start()
         return true
     }
@@ -482,7 +490,7 @@ class MainActivity : AppBaseActivity() {
         replaceTopContent(when (section) {
             MainSection.HOME -> homeContent
             MainSection.BREEDING -> breedingSection.createContentView()
-            MainSection.CALENDAR -> calendarSection.createCalendarContentView()
+            MainSection.CALENDAR -> calendarSection.contentViewForTabEntry()
             MainSection.MEMORIAL -> memorialSection.createContentView()
             MainSection.SETTINGS -> settingsSection.createContentView()
         })
@@ -546,14 +554,42 @@ class MainActivity : AppBaseActivity() {
             }.start()
     }
 
+    /** 상세를 닫을 때: replaceTopContentSlidingIn의 반대이자, 버튼으로 브리딩 상세를 닫을 때(finishTabBackPreview)와 같은 움직임.
+     *  상세는 오른쪽으로 밀려 나가고 목록이 왼쪽에서 따라 들어온다. 제스처가 이미 그 움직임을 보여 줬으면 그냥 바꾼다. */
+    internal fun replaceTopContentSlidingOut(content: View) {
+        val old = currentTopContent
+        val host = binding.blurTarget
+        if (finishingTabBackPreview || isWide || old == null || host == null || old.width == 0) return replaceTopContent(content)
+        val bounds = android.graphics.Rect(old.scrollX, old.scrollY, old.scrollX + old.width, old.scrollY + old.height)
+        host.offsetDescendantRectToMyCoords(old, bounds)
+        val width = old.width.toFloat()
+        replaceTopContent(content)
+        // 닫히는 상세는 목록 위에 남겨 둔다. 배경이 투명하면 뒤 목록이 비치므로 칠한다
+        host.addView(old, android.widget.FrameLayout.LayoutParams(old.width, old.height).apply {
+            leftMargin = bounds.left
+            topMargin = bounds.top
+        })
+        if (old.background == null) old.setBackgroundColor(appColor(R.color.surface_alt))
+        content.translationX = -width * TAB_BACK_PARALLAX
+        content.animate().translationX(0f).setDuration(TAB_BACK_FINISH_MS).setInterpolator(gestureSettleInterpolator()).start()
+        old.animate().translationX(width).setDuration(TAB_BACK_FINISH_MS).setInterpolator(gestureSettleInterpolator())
+            .withEndAction {
+                (old.parent as? ViewGroup)?.removeView(old)
+                old.translationX = 0f
+            }.start()
+    }
+
     internal fun replaceTopContent(content: View) {
         if (currentTopContent === content) return
         mainColumn.removeViewAt(0)
         mainColumn.addView(content, 0, LinearLayout.LayoutParams(match, 0, 1f))
         applyBottomBarClearance(content)
         currentTopContent = content
-        // 새 화면(탭 전환 등)에서는 숨겨 둔 하단바를 다시 보여 준다
-        binding.bottomNavWrapper?.let { wrapper -> bottomBarBehavior()?.slideUp(wrapper) }
+        // 달력 상세처럼 하단바가 없는 화면에서는 숨기고, 그 밖의 새 화면(탭 전환 등)에서는 다시 보여 준다
+        binding.bottomNavWrapper?.let { wrapper ->
+            wrapper.isVisible = content.getTag(R.id.hides_bottom_bar) != true
+            bottomBarBehavior()?.slideUp(wrapper)
+        }
     }
 
     private fun bottomBarBehavior(): BottomBarScrollBehavior? =
@@ -587,7 +623,7 @@ class MainActivity : AppBaseActivity() {
         private const val BOTTOM_BAR_PRESS_SCALE = 1.04f
         private const val BOTTOM_BAR_PRESS_MS = 160L
         private const val BOTTOM_BAR_RELEASE_MS = 360L
-        private const val TAB_BACK_FINISH_MS = 160L
+        private const val TAB_BACK_FINISH_MS = 220L
         private const val TAB_BACK_PARALLAX = 0.25f
         private const val STARTUP_INTRO_DURATION_MS = 1800f
         private const val STARTUP_INTRO_PLAY_MS = 1100L

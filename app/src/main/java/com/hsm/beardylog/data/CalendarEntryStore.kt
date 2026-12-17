@@ -30,6 +30,10 @@ class CalendarEntryStore(context: Context) {
         prefs.edit().putString(key(date, field), value.trim()).apply()
     }
 
+    /** 다른 곳(백업 복원 등)에서 기록이 바뀐 걸 알아야 할 때. 저장소는 리스너를 약하게 잡으므로 부르는 쪽이 붙들고 있어야 한다. */
+    fun registerChangeListener(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener) =
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+
     fun deleteDate(date: LocalDate, taskLabels: Collection<String>) {
         prefs.edit().apply {
             taskLabels.forEach { label -> remove(key(date, "task_$label")) }
