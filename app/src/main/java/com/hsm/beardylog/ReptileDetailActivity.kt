@@ -49,10 +49,6 @@ class ReptileDetailActivity : AppBaseActivity() {
             view.clickHaptic()
             startActivity(Intent(this, ReptileEditActivity::class.java).putExtra(ReptileEditActivity.EXTRA_ID, currentId))
         }
-        binding.careScheduleButton.setOnClickListener { view ->
-            view.clickHaptic()
-            startActivity(Intent(this, CareScheduleActivity::class.java).putExtra(CareScheduleActivity.EXTRA_REPTILE_ID, currentId))
-        }
         binding.deleteButton.setOnClickListener { view ->
             view.clickHaptic()
             confirmDelete()

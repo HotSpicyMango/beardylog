@@ -75,19 +75,25 @@ class MainActivity : AppBaseActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        // 테마 변경 등으로 다시 만들어질 때는 인트로를 생략한다
-        if (savedInstanceState == null) playStartupIntro()
+        // 테마 변경 등으로 다시 만들어질 때는 인트로를 생략한다.
+        // 업데이트 확인은 처음 실행 때만 하고(회전·테마 변경마다 창이 또 뜨지 않게), 업데이트 시트와
+        // 알림 권한 창이 인트로 위로 올라오지 않도록 인트로가 끝난 뒤에 띄운다.
+        if (savedInstanceState == null) {
+            playStartupIntro {
+                if (isUpdateCheckEnabled()) settingsSection.checkForUpdate()
+                requestNotificationPermissionIfNeeded()
+            }
+        } else {
+            requestNotificationPermissionIfNeeded()
+        }
         setupRootContent()
         registerBackHandler()
         restoreMainState(savedInstanceState)
         setupDataLayer()
         homeSection.setup()
         setupBottomNavigation(savedInstanceState)
-        // 회전·테마 변경으로 다시 만들어질 때마다 업데이트 창이 또 뜨지 않게 처음 실행 때만 확인한다
-        if (savedInstanceState == null && isUpdateCheckEnabled()) settingsSection.checkForUpdate()
         settingsSection.showPendingThemeTransition()
         observeProfiles()
-        requestNotificationPermissionIfNeeded()
         handleNotificationIntent(intent)
     }
 
@@ -116,7 +122,7 @@ class MainActivity : AppBaseActivity() {
 
     /** 흐릿한 빛 덩어리가 로고로 맺히는 시작 인트로. 색은 선택한 테마를 따른다.
      *  RenderEffect가 없는 API 31 미만에서도 같도록, 미리 블러 처리한 이미지들을 크로스페이드한다. */
-    private fun playStartupIntro() {
+    private fun playStartupIntro(onFinished: () -> Unit) {
         val decorView = window.decorView as ViewGroup
         val intro = ViewStartupIntroBinding.inflate(layoutInflater, decorView, false)
         decorView.addView(intro.root)
@@ -140,7 +146,10 @@ class MainActivity : AppBaseActivity() {
                 intro.splashMark.scaleY = scale
                 intro.root.alpha = 1f - exit
             }
-            doOnEnd { decorView.removeView(intro.root) }
+            doOnEnd {
+                decorView.removeView(intro.root)
+                onFinished()
+            }
         }
         // 첫 프레임을 그린 뒤 시작해야 초기화 작업에 앞부분이 끊기지 않는다
         intro.root.post { animator.start() }

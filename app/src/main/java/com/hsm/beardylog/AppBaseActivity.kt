@@ -56,9 +56,9 @@ abstract class AppBaseActivity : AppCompatActivity() {
     protected open fun canSwipeBack(): Boolean = true
     protected open fun onSwipeBackRefused() = finish()
 
-    /** 설정의 '화면 크기'를 따라가되 앱 기본 크기(축소 상태)보다 작아지지 않게 그린다. 글꼴 크기 설정은 그대로 따른다. */
+    /** 설정의 '화면 크기'를 그대로 따르되, 기기 기본 크기의 [MIN_DISPLAY_SCALE]~[MAX_DISPLAY_SCALE]배 밖으로는 그리지 않는다. */
     override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(newBase.withAppDensity())
+        super.attachBaseContext(newBase.withMaxDisplayScale())
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -367,20 +367,28 @@ internal fun Resources.pretendardBold(): Typeface = Typeface.create(getFont(R.fo
 
 internal fun Context.dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-/** 앱 크기 비율. 화면 크기 설정이 기본일 때 축소해 둔 것과 같은 크기로 그린다(480 → 408). */
-private const val APP_DENSITY_SCALE = 0.85f
+/** 화면 확대 상한. 기기 기본(출고) 화면 크기 대비 배율이다. */
+private const val MAX_DISPLAY_SCALE = 1.2f
+/** 화면 축소 하한. 기기 기본(출고) 화면 크기 대비 배율이다. */
+private const val MIN_DISPLAY_SCALE = 0.9f
+
+/** [currentDpi]를 기본 DPI의 [MIN_DISPLAY_SCALE]~[MAX_DISPLAY_SCALE]배 안으로 맞춘다. */
+internal fun cappedDensityDpi(currentDpi: Int, stableDpi: Int): Int {
+    if (stableDpi <= 0) return currentDpi
+    return currentDpi.coerceIn(
+        kotlin.math.round(stableDpi * MIN_DISPLAY_SCALE).toInt(),
+        kotlin.math.round(stableDpi * MAX_DISPLAY_SCALE).toInt(),
+    )
+}
 
 /**
- * 사용자의 화면 크기 설정에 APP_DENSITY_SCALE을 곱한 DPI를 쓰는 Context.
- * 설정 기본값일 때의 크기(출고 DPI × APP_DENSITY_SCALE)가 가장 작은 크기라서, 설정에서 축소해도 그보다 작아지지 않고 확대하면 따라 커진다.
+ * 화면 크기 설정을 [MIN_DISPLAY_SCALE]~[MAX_DISPLAY_SCALE]배 안에서만 따르는 Context. 범위를 벗어난 설정이면 DPI를 가까운 한계로 맞춘다.
  * DPI만 바꾸면 화면 폭·높이(dp)가 원래 값으로 남아 w600dp 같은 넓은 화면 판단이 어긋나므로 같은 비율로 다시 계산한다.
  * fontScale은 건드리지 않아 글꼴 크기 설정(접근성)은 유지된다.
  */
-private fun Context.withAppDensity(): Context {
+private fun Context.withMaxDisplayScale(): Context {
     val current = resources.configuration
-    val stable = android.util.DisplayMetrics.DENSITY_DEVICE_STABLE
-    if (stable <= 0) return this
-    val target = kotlin.math.round(maxOf(current.densityDpi, stable) * APP_DENSITY_SCALE).toInt()
+    val target = cappedDensityDpi(current.densityDpi, android.util.DisplayMetrics.DENSITY_DEVICE_STABLE)
     if (current.densityDpi == target) return this
     val scale = current.densityDpi.toFloat() / target
     val config = android.content.res.Configuration(current).apply {

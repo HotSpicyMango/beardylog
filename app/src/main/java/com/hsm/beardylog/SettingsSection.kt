@@ -2,11 +2,8 @@ package com.hsm.beardylog
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
-import android.app.DownloadManager
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageInfo
 import android.content.res.ColorStateList
 import android.content.res.Configuration
@@ -23,6 +20,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.format.Formatter
 import android.util.TypedValue
 import android.view.PixelCopy
 import android.view.Gravity
@@ -37,7 +35,9 @@ import androidx.activity.result.ActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.doOnLayout
 import androidx.core.view.doOnPreDraw
+import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
@@ -51,12 +51,16 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.noties.markwon.Markwon
 import com.bumptech.glide.Glide
 import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.hsm.beardylog.databinding.DialogUpdateBinding
 import com.hsm.beardylog.data.GitHubUpdateChecker
 import com.hsm.beardylog.data.ProfileBackupManager
 import com.hsm.beardylog.data.WeightChartPeriod
 import com.hsm.beardylog.data.WeightChartPreferences
 import com.hsm.beardylog.notification.NotificationSettings
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -83,35 +87,18 @@ internal class SettingsSection(private val activity: MainActivity) {
     private var themeTransitionInProgress = false
 
     private val gitHubUpdateChecker = GitHubUpdateChecker()
-    private var pendingApkDownloadId: Long? = null
-    /** 설치 권한 설정 화면으로 보낸 동안 기다리는 APK. 돌아왔을 때([onResume]) 권한이 켜졌으면 바로 설치를 이어간다. */
-    private var apkAwaitingInstallPermission: File? = null
-    private var apkReceiverRegistered = false
+    /** 진행 중인 앱 내 APK 다운로드. 화면이 죽으면 lifecycleScope와 함께 취소된다. */
+    private var apkDownloadJob: Job? = null
+    /** 설치 권한 설정 화면으로 보낸 동안 미뤄 둔 작업(다운로드 시작 또는 설치). 돌아왔을 때([onResume])
+     *  권한이 켜졌으면 바로 이어서 실행한다. */
+    private var actionAwaitingInstallPermission: (() -> Unit)? = null
     /** 복원 확인 다이얼로그가 떠 있는 동안 백업 임시 파일과 ZipFile 핸들을 들고 있는 미리보기.
      *  다이얼로그로 결론이 나면 그 자리에서 닫지만, 화면이 죽어 다이얼로그가 사라지는 경로는
      *  어느 콜백도 타지 않으므로 여기에 붙잡아 두고 release에서 정리한다. */
     private var pendingRestorePreview: ProfileBackupManager.RestorePreview? = null
     private var restoreInProgress = false
-    private val apkDownloadReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            val completedId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
-            if (completedId == -1L || completedId != pendingApkDownloadId) return
-            unregisterApkReceiver()
-            handleApkDownloadComplete(completedId)
-        }
-    }
-
-    private fun unregisterApkReceiver() {
-        if (!apkReceiverRegistered) return
-        apkReceiverRegistered = false
-        runCatching { activity.unregisterReceiver(apkDownloadReceiver) }
-    }
-
-    /** MainActivity.onDestroy에서 호출. 다운로드가 끝나기 전에 화면이 죽으면 해제할 곳이 여기뿐이라
-     *  없으면 수신기가 액티비티를 붙잡은 채 누수된다. 다운로드 자체는 계속되고, 완료 알림을
-     *  탭하면 설치로 이어지므로 여기서 취소하지는 않는다. */
+    /** MainActivity.onDestroy에서 호출. */
     fun release() {
-        unregisterApkReceiver()
         // 복원 중에 닫으면 사진을 꺼내 쓰던 ZIP이 사라져 복원이 조용히 실패한다. 복원이 끝나면 아래 also 블록이 닫는다.
         if (!restoreInProgress) closePendingRestorePreview()
     }
@@ -1533,108 +1520,136 @@ internal class SettingsSection(private val activity: MainActivity) {
         }
     }
 
+    /** 업데이트 안내 바텀시트. 다운로드를 누르면 같은 시트가 진행률 화면으로 바뀐다. */
     private fun showUpdateDialog(release: GitHubUpdateChecker.ReleaseInfo) {
-        val message = buildString {
-            append("새 버전 ${release.versionName}을 사용할 수 있어요")
-            if (release.notes.isNotBlank()) {
-                append("\n\n")
-                append(release.notes)
+        val sheet = BottomSheetDialog(activity)
+        val binding = DialogUpdateBinding.inflate(activity.layoutInflater)
+        binding.versionFrom.text = packageInfo().versionName.orEmpty()
+        binding.versionTo.text = release.versionName
+        if (release.sizeBytes > 0) {
+            binding.sizeText.text = "다운로드 크기 ${Formatter.formatShortFileSize(activity, release.sizeBytes)}"
+            binding.sizeText.visibility = View.VISIBLE
+        }
+        if (release.notes.isBlank()) {
+            binding.notesHeader.visibility = View.GONE
+            binding.notesScroll.visibility = View.GONE
+        } else {
+            Markwon.create(activity).setMarkdown(binding.notesText, release.notes)
+            // 노트가 길면 화면의 40%까지만 쓰고 안에서 스크롤한다. 버튼이 시트 밖으로 밀리지 않게.
+            val maxNotesHeight = (activity.resources.displayMetrics.heightPixels * 0.4f).toInt()
+            binding.notesScroll.doOnLayout { scroll ->
+                if (scroll.height > maxNotesHeight) scroll.updateLayoutParams { height = maxNotesHeight }
             }
         }
+        binding.laterButton.setOnClickListener { sheet.dismiss() }
+        // 설치 권한을 먼저 받아 둔다. 허용하지 않을 거라면 10MB를 받을 필요가 없다.
+        binding.downloadButton.setOnClickListener {
+            runWithInstallPermission { startApkDownload(release, sheet, binding) }
+        }
+        sheet.setContentView(binding.root)
+        sheet.openFullyExpanded()
+        sheet.show()
+    }
+
+    private fun updateFailureMessage(error: Throwable): String = when {
+        error is GitHubUpdateChecker.GitHubUpdateException && error.responseCode == HttpURLConnection.HTTP_NOT_FOUND ->
+            "업데이트 저장소를 찾을 수 없어요. GitHub 공개 설정을 확인해 주세요"
+        error is GitHubUpdateChecker.GitHubUpdateException -> error.message ?: "업데이트 확인에 실패했어요"
+        error is java.io.IOException -> "인터넷 연결을 확인해 주세요"
+        else -> "업데이트 확인에 실패했어요"
+    }
+
+    /** APK를 앱 안에서 직접 받는다. DownloadManager는 기기마다 꺼져 있거나 파일 이름을 바꿔 저장하는 등
+     *  변수가 많아서, 업데이트 시트를 진행률 화면으로 바꿔 보여주고 끝나면 바로 설치 화면으로 넘긴다.
+     *  실패하면 브라우저로 받게 한다. */
+    private fun startApkDownload(
+        release: GitHubUpdateChecker.ReleaseInfo,
+        sheet: BottomSheetDialog,
+        binding: DialogUpdateBinding
+    ) {
+        if (apkDownloadJob?.isActive == true) return
+        // 예전 DownloadManager 방식이 외부 저장소에 남긴 APK 정리
+        deleteDownloadedApks()
+        val target = File(activity.cacheDir, "updates/update.apk")
+        binding.title.text = "다운로드 중"
+        binding.infoSection.visibility = View.GONE
+        binding.downloadSection.visibility = View.VISIBLE
+        // 받는 동안에는 끌어내리거나 바깥을 눌러 닫히지 않게 한다. 멈추는 건 취소 버튼으로만.
+        sheet.setCancelable(false)
+        sheet.behavior.isDraggable = false
+        binding.cancelButton.setOnClickListener {
+            apkDownloadJob?.cancel()
+            sheet.dismiss()
+        }
+        apkDownloadJob = activity.lifecycleScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    var lastPercent = -1
+                    gitHubUpdateChecker.downloadApk(release.downloadUrl, target) { received, reportedTotal ->
+                        // 서버가 Content-Length를 안 주면 GitHub API가 알려준 크기로 대신한다.
+                        val total = if (reportedTotal > 0) reportedTotal else release.sizeBytes
+                        val percent = if (total > 0) (received * 100 / total).toInt().coerceAtMost(100) else -1
+                        if (total > 0 && percent == lastPercent) return@downloadApk
+                        lastPercent = percent
+                        binding.progressBar.post {
+                            binding.progressText.text = if (total > 0) {
+                                "${Formatter.formatShortFileSize(activity, received)} / ${Formatter.formatShortFileSize(activity, total)}"
+                            } else {
+                                Formatter.formatShortFileSize(activity, received)
+                            }
+                            if (percent >= 0) {
+                                binding.progressBar.setProgressCompat(percent, true)
+                                binding.percentText.text = "$percent%"
+                            }
+                        }
+                    }
+                }
+            }
+            sheet.dismiss()
+            result.onSuccess { installApk(target) }.onFailure { error ->
+                // 취소로 연결을 끊으면 IOException으로 올라오기도 해서, 코루틴이 취소됐는지로 판단한다
+                if (error is CancellationException || !isActive) return@onFailure
+                MaterialAlertDialogBuilder(activity)
+                    .setTitle("다운로드 실패")
+                    .setMessage("업데이트를 받지 못했어요. 브라우저에서 직접 받을까요?")
+                    .setNegativeButton("닫기", null)
+                    .setPositiveButton("브라우저로 받기") { _, _ ->
+                        runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.downloadUrl))) }
+                            .onFailure { activity.showBriefToast("브라우저를 열지 못했어요") }
+                    }
+                    .show()
+            }
+        }
+    }
+
+    /** Android 8부터 앱마다 '알 수 없는 앱 설치'를 사용자가 켜줘야 한다. 확인 없이 설치 화면을
+     *  던지면 아무 설명 없이 막히기만 하므로, 꺼져 있으면 해당 설정으로 안내하고 [action]은 미뤄 둔다. */
+    private fun runWithInstallPermission(action: () -> Unit) {
+        if (activity.packageManager.canRequestPackageInstalls()) {
+            action()
+            return
+        }
+        actionAwaitingInstallPermission = action
         MaterialAlertDialogBuilder(activity)
-            .setTitle("업데이트 가능")
-            .setMessage(Markwon.create(activity).toMarkdown(message))
-            .setPositiveButton("다운로드") { _, _ -> startApkDownload(release) }
-            .setNegativeButton("나중에", null)
+            .setTitle("설치 권한이 필요합니다")
+            .setMessage("업데이트를 설치하려면 BeardyLog에 '알 수 없는 앱 설치'를 허용해 주세요.")
+            .setNegativeButton("나중에") { _, _ -> actionAwaitingInstallPermission = null }
+            .setPositiveButton("설정 열기") { _, _ ->
+                runCatching {
+                    activity.startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:${activity.packageName}")
+                        )
+                    )
+                }.onFailure { activity.showBriefToast("설정 화면을 열지 못했어요") }
+            }
             .show()
     }
 
-    private fun updateFailureMessage(error: Throwable): String =
-        if (error is GitHubUpdateChecker.GitHubUpdateException && error.responseCode == HttpURLConnection.HTTP_NOT_FOUND) {
-            "업데이트 저장소를 찾을 수 없어요. GitHub 공개 설정을 확인해 주세요"
-        } else {
-            error.message?.takeIf { it.isNotBlank() } ?: "업데이트 확인에 실패했어요"
-        }
-
-    /** DownloadManager를 사용자가 비활성화했거나 외장 저장소가 없으면 enqueue가 예외를 던진다.
-     *  그 경우 브라우저로 릴리즈 APK를 직접 받게 넘긴다. */
-    private fun startApkDownload(release: GitHubUpdateChecker.ReleaseInfo) {
-        runCatching {
-            val downloadManager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            val request = DownloadManager.Request(Uri.parse(release.downloadUrl))
-                .setTitle("BeardyLog 업데이트")
-                .setDescription("${release.versionName} 다운로드 중")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalFilesDir(activity, null, release.assetName)
-                .setMimeType("application/vnd.android.package-archive")
-            // 릴리즈 APK 이름이 매번 같아서(app-release.apk), 지난 업데이트 때 받은 파일이 남아 있으면
-            // DownloadManager가 새 파일을 app-release-1.apk로 저장하고 우리는 옛 파일을 설치하려다 실패했다.
-            // 받기 전에 남은 APK를 지워 이름이 겹치지 않게 한다.
-            deleteDownloadedApks()
-            pendingApkDownloadId = downloadManager.enqueue(request)
-            if (!apkReceiverRegistered) {
-                ContextCompat.registerReceiver(
-                    activity,
-                    apkDownloadReceiver,
-                    IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
-                    ContextCompat.RECEIVER_EXPORTED
-                )
-                apkReceiverRegistered = true
-            }
-        }.onSuccess {
-            activity.showBriefToast("업데이트 다운로드를 시작합니다")
-        }.onFailure {
-            pendingApkDownloadId = null
-            runCatching {
-                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.downloadUrl)))
-            }.onFailure {
-                activity.showBriefToast("다운로드를 시작하지 못했어요")
-            }
-        }
-    }
-
-    private fun handleApkDownloadComplete(downloadId: Long) {
-        pendingApkDownloadId = null
-        val downloadManager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        // 파일 경로는 짐작하지 않고 DownloadManager가 실제로 저장한 위치를 읽는다.
-        val (status, file) = downloadManager.query(DownloadManager.Query().setFilterById(downloadId))?.use { cursor ->
-            if (!cursor.moveToFirst()) return@use null
-            val status = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS).takeIf { it >= 0 }?.let(cursor::getInt)
-            val file = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI).takeIf { it >= 0 }
-                ?.let(cursor::getString)
-                ?.let { Uri.parse(it).path }
-                ?.let(::File)
-            status to file
-        } ?: (null to null)
-        if (status != DownloadManager.STATUS_SUCCESSFUL || file == null || !file.exists()) {
-            activity.showBriefToast("업데이트 다운로드에 실패했어요")
-            return
-        }
-        installApk(file)
-    }
-
-    private fun installApk(file: File) {
-        // Android 8부터 앱마다 '알 수 없는 앱 설치'를 사용자가 켜줘야 한다. 확인 없이 설치 화면을
-        // 던지면 아무 설명 없이 막히기만 하므로, 꺼져 있으면 해당 설정으로 안내한다.
-        if (!activity.packageManager.canRequestPackageInstalls()) {
-            apkAwaitingInstallPermission = file
-            MaterialAlertDialogBuilder(activity)
-                .setTitle("설치 권한이 필요합니다")
-                .setMessage("업데이트를 설치하려면 BeardyLog에 '알 수 없는 앱 설치'를 허용해 주세요.")
-                .setNegativeButton("나중에") { _, _ -> apkAwaitingInstallPermission = null }
-                .setPositiveButton("설정 열기") { _, _ ->
-                    runCatching {
-                        activity.startActivity(
-                            Intent(
-                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                Uri.parse("package:${activity.packageName}")
-                            )
-                        )
-                    }.onFailure { activity.showBriefToast("설정 화면을 열지 못했어요") }
-                }
-                .show()
-            return
-        }
+    /** 권한은 다운로드 전에 받지만, 받는 사이에 꺼졌을 수도 있어 설치 직전에도 한 번 더 확인한다. */
+    private fun installApk(file: File) = runWithInstallPermission {
+        if (!file.exists()) return@runWithInstallPermission
         val contentUri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
         val installIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(contentUri, "application/vnd.android.package-archive")
@@ -1645,13 +1660,12 @@ internal class SettingsSection(private val activity: MainActivity) {
             .onFailure { activity.showBriefToast("설치 화면을 열지 못했어요") }
     }
 
-    /** MainActivity.onResume에서 호출. '알 수 없는 앱 설치'를 허용하고 돌아오면 다시 업데이트를 누르지 않아도 설치가 이어진다.
-     *  (예전에는 여기서 흐름이 끊겨, 처음 업데이트할 때는 항상 한 번 더 시도해야 했다) */
+    /** MainActivity.onResume에서 호출. '알 수 없는 앱 설치'를 허용하고 돌아오면 다시 누르지 않아도 미뤄 둔 작업이 이어진다. */
     fun onResume() {
-        val file = apkAwaitingInstallPermission ?: return
+        val action = actionAwaitingInstallPermission ?: return
         if (!activity.packageManager.canRequestPackageInstalls()) return
-        apkAwaitingInstallPermission = null
-        if (file.exists()) installApk(file)
+        actionAwaitingInstallPermission = null
+        action()
     }
 
     private fun deleteDownloadedApks() {

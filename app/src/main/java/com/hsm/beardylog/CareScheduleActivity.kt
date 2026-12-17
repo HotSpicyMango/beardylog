@@ -36,6 +36,10 @@ class CareScheduleActivity : AppBaseActivity() {
     private var initialFormState: FormState? = null
     private val dateFormatter = DateTimeFormatter.ofPattern("yyyy년 M월 d일")
     private val dayLabels = listOf("월", "화", "수", "목", "금", "토", "일")
+    private val careTypes: List<String> get() = resources.getStringArray(R.array.care_types).toList()
+    private val weekDays: List<String> get() = resources.getStringArray(R.array.week_days).toList()
+    private fun careTypePosition() = careTypes.indexOf(binding.typeInput.text.toString()).coerceAtLeast(0)
+    private fun repeatDayPosition() = weekDays.indexOf(binding.dayInput.text.toString()).coerceAtLeast(0)
     private data class FormState(
         val editingScheduleId: Long?,
         val selectedDate: LocalDate,
@@ -68,6 +72,10 @@ class CareScheduleActivity : AppBaseActivity() {
             editingScheduleId = saved.getLong(KEY_EDITING_ID, -1L).takeIf { it > 0L }
             if (editingScheduleId != null) binding.saveButton.text = "일정 수정"
         }
+        binding.typeInput.setAdapter(ArrayAdapter(this, android.R.layout.simple_list_item_1, careTypes))
+        binding.typeInput.setText(careTypes.first(), false)
+        binding.dayInput.setAdapter(ArrayAdapter(this, android.R.layout.simple_list_item_1, weekDays))
+        binding.dayInput.setText(weekDays.first(), false)
         updateDateButton()
         initialFormState = currentFormState()
         binding.modeGroup.setOnCheckedChangeListener { _, checkedId ->
@@ -120,10 +128,9 @@ class CareScheduleActivity : AppBaseActivity() {
         val schedule = CareSchedule().apply {
             this.reptileId = reptileId
             scheduledDate = selectedDate.toEpochDay()
-            careType = binding.typeSpinner.selectedItem?.toString().orEmpty()
+            careType = careTypes[careTypePosition()]
             memo = binding.memoInput.text?.toString()?.trim().orEmpty()
-            // selectedItemPosition은 선택이 없으면 INVALID_POSITION(-1)이라 그대로 쓰면 0요일이 된다.
-            repeatDayOfWeek = if (repeating) binding.daySpinner.selectedItemPosition.coerceAtLeast(0) + 1 else null
+            repeatDayOfWeek = if (repeating) repeatDayPosition() + 1 else null
         }
         val updateId = editingScheduleId
         binding.saveButton.isEnabled = false
@@ -277,7 +284,7 @@ class CareScheduleActivity : AppBaseActivity() {
     }
 
     private fun updateMode(repeating: Boolean) {
-        binding.daySpinner.visibility = if (repeating) View.VISIBLE else View.GONE
+        binding.dayInputLayout.visibility = if (repeating) View.VISIBLE else View.GONE
         binding.dateButton.visibility = if (repeating) View.GONE else View.VISIBLE
     }
 
@@ -300,12 +307,12 @@ class CareScheduleActivity : AppBaseActivity() {
         editingScheduleId = schedule.id
         binding.saveButton.text = "일정 수정"
         binding.memoInput.setText(schedule.memo.orEmpty())
-        binding.typeSpinner.setSelection(resources.getStringArray(R.array.care_types).indexOf(schedule.careType).coerceAtLeast(0))
+        binding.typeInput.setText(careTypes.getOrElse(careTypes.indexOf(schedule.careType)) { careTypes.first() }, false)
         selectedDate = LocalDate.ofEpochDay(schedule.scheduledDate)
         val repeatDay = schedule.repeatDayOfWeek
         if (repeatDay != null) {
             binding.modeGroup.check(R.id.repeatRadio)
-            binding.daySpinner.setSelection(repeatDay - 1)
+            binding.dayInput.setText(weekDays[(repeatDay - 1).coerceIn(weekDays.indices)], false)
         } else {
             binding.modeGroup.check(R.id.oneTimeRadio)
             updateDateButton()
@@ -352,8 +359,8 @@ class CareScheduleActivity : AppBaseActivity() {
         editingScheduleId = editingScheduleId,
         selectedDate = selectedDate,
         repeating = binding.repeatRadio.isChecked,
-        repeatDayPosition = binding.daySpinner.selectedItemPosition,
-        careTypePosition = binding.typeSpinner.selectedItemPosition,
+        repeatDayPosition = repeatDayPosition(),
+        careTypePosition = careTypePosition(),
         memo = binding.memoInput.text?.toString()?.trim().orEmpty()
     )
 

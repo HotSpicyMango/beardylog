@@ -186,7 +186,7 @@ internal class HomeSection(private val activity: MainActivity) {
             selected == null -> "선택된 개체 없음, 눌러서 개체 고르기"
             else -> "현재 개체 ${selected.name}, 눌러서 다른 개체 고르기"
         }
-        b.selectedProfileDetailButton.visibility = if (selected == null) View.GONE else View.VISIBLE
+        b.profileActionRow.visibility = if (selected == null) View.GONE else View.VISIBLE
         bindProfilePhoto(b.currentProfilePhoto, selected, showAddIcon = noProfiles, onPhoto = ::tintProfileCard)
     }
 
@@ -227,15 +227,17 @@ internal class HomeSection(private val activity: MainActivity) {
         }
     }
 
-    /** '상세 보기' 버튼 바탕에 카드 테두리 색을 연하게 깐다. 카드 테두리가 투명한 만큼 보조 글자색이 비친다(사진 없는 개체는 연회색). */
+    /** '상세 보기'·'일정 관리' 버튼 바탕에 카드 테두리 색을 연하게 깐다. 카드 테두리가 투명한 만큼 보조 글자색이 비친다(사진 없는 개체는 연회색). */
     private fun syncDetailButton(cardStroke: Int) {
         val fallback = activity.appColor(R.color.text_secondary)
         val color = androidx.core.graphics.ColorUtils.compositeColors(cardStroke, fallback)
         val night = (activity.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
         // 테두리와 같은 색을 쓴다. 어두운 카드 위에서는 연하게 깔면 탁해지므로 더 진하게 깐다
-        activity.binding.selectedProfileDetailButton.backgroundTintList = android.content.res.ColorStateList.valueOf(
+        val tint = android.content.res.ColorStateList.valueOf(
             androidx.core.graphics.ColorUtils.setAlphaComponent(color, if (night) DETAIL_BUTTON_NIGHT_ALPHA else DETAIL_BUTTON_ALPHA))
+        activity.binding.selectedProfileDetailButton.backgroundTintList = tint
+        activity.binding.careScheduleButton.backgroundTintList = tint
     }
 
     /** 새 색 테두리가 카드 아래에서 위로 부드러운 경계를 두고 차올라 이전 테두리를 덮는다. */
@@ -477,9 +479,16 @@ internal class HomeSection(private val activity: MainActivity) {
             setPadding(dp(10), dp(8), dp(10), dp(8))
             val ripple = android.util.TypedValue()
             if (activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)) setBackgroundResource(ripple.resourceId)
+            // 카드 이름 옆 펼침 화살표와 같은 아이콘을 글자 크기에 맞춰 줄여 쓴다
+            val chevron = androidx.core.content.ContextCompat.getDrawable(activity, R.drawable.ic_expand_more)!!.mutate().apply {
+                setTint(activity.appColor(R.color.text_secondary))
+                setBounds(0, 0, dp(18), dp(18))
+            }
+            setCompoundDrawablesRelative(null, null, chevron, null)
+            compoundDrawablePadding = dp(2)
+            gravity = Gravity.CENTER_VERTICAL
         }
         private val legend = TextView(activity).apply {
-            text = "빨간 점은 오늘 식단을 아직 안 한 개체예요"
             textSize = 12f
             setTextColor(activity.appColor(R.color.text_secondary))
             setPadding(dp(6), 0, 0, 0)
@@ -536,31 +545,49 @@ internal class HomeSection(private val activity: MainActivity) {
             content.addView(grid, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
             sortButton.setOnClickListener { view ->
                 view.clickHaptic()
-                android.widget.PopupMenu(activity, view).apply {
-                    profileSortLabels().forEachIndexed { index, label -> menu.add(0, index, index, label) }
-                    menu.setGroupCheckable(0, true, true)
-                    menu.findItem(profileSortMode)?.isChecked = true
-                    setOnMenuItemClickListener { item ->
-                        if (profileSortMode != item.itemId) {
-                            profileSortMode = item.itemId
-                            activity.appSettings.profileSortMode = item.itemId
+                // PopupMenu의 선택 동그라미는 48dp 칸 왼쪽에 붙어 오른쪽 여백이 남는다. 단일 선택 행은 양쪽 여백이 같다.
+                val adapter = object : android.widget.ArrayAdapter<String>(activity, android.R.layout.simple_list_item_single_choice, profileSortLabels()) {
+                    // 선택 동그라미 그림에 투명 여백(약 4dp)이 있어, 그만큼 오른쪽 안쪽 여백을 줄여야 눈에 보이는 양쪽 간격이 같다
+                    override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View =
+                        super.getView(position, convertView, parent).apply { setPaddingRelative(paddingStart, paddingTop, paddingStart - dp(4), paddingBottom) }
+                }
+                val measureParent = android.widget.FrameLayout(activity)
+                val contentWidth = (0 until adapter.count).maxOf { i ->
+                    adapter.getView(i, null, measureParent).apply { measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED) }.measuredWidth
+                }
+                android.widget.ListPopupWindow(activity).apply {
+                    anchorView = view
+                    setAdapter(adapter)
+                    setContentWidth(contentWidth + dp(16)) // 글자와 동그라미 사이 간격
+                    setDropDownGravity(Gravity.END)
+                    setBackgroundDrawable(androidx.core.content.ContextCompat.getDrawable(activity, R.drawable.bg_popup_menu))
+                    isModal = true
+                    setOnItemClickListener { _, _, position, _ ->
+                        if (profileSortMode != position) {
+                            profileSortMode = position
+                            activity.appSettings.profileSortMode = position
                             render()
                         }
-                        true
+                        dismiss()
                     }
-                }.show()
+                    show()
+                    listView?.apply {
+                        choiceMode = android.widget.ListView.CHOICE_MODE_SINGLE
+                        setItemChecked(profileSortMode, true)
+                    }
+                }
             }
         }
 
         fun render() {
-            sortButton.text = "${profileSortLabels()[profileSortMode]} ▾"
+            sortButton.text = profileSortLabels()[profileSortMode]
             sortButton.contentDescription = "정렬: ${profileSortLabels()[profileSortMode]}, 눌러 변경"
             val words = query.trim()
             val reptiles = sortedProfiles().filter { reptile ->
                 words.isEmpty() || listOf(reptile.name, reptile.species, reptile.morph).any { it.contains(words, ignoreCase = true) }
             }
             val pending = reptiles.map { hasPendingDietToday(it.id) }
-            legend.visibility = if (pending.any { it }) View.VISIBLE else View.INVISIBLE
+            legend.text = if (pending.any { it }) "빨간 점은 오늘 식단을 아직 안 한 개체예요" else "프로필을 추가하거나 개체를 바꿀 수 있어요"
             emptyText.visibility = if (reptiles.isEmpty() && words.isNotEmpty()) View.VISIBLE else View.GONE
             val width = card.width - container.paddingStart - container.paddingEnd
             val columns = (width / dp(PROFILE_CELL_MIN_WIDTH_DP)).coerceAtLeast(3)
@@ -821,12 +848,10 @@ internal class HomeSection(private val activity: MainActivity) {
 
     /** 앱이 백그라운드에서 며칠 살아 있어도 홈이 오늘 기준으로 다시 그려지도록, 돌아올 때마다 갱신한다. */
     internal fun onResume() {
-        activity.binding.currentDate.text = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy년 MM월 dd일"))
         renderDashboard()
     }
 
     private fun setupActions() {
-        activity.binding.currentDate.text = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy년 MM월 dd일"))
         activity.binding.selectedProfileDetailButton.setOnClickListener { view ->
             view.confirmHaptic()
             activity.selectedReptileId?.let(::openDetail)
@@ -838,6 +863,10 @@ internal class HomeSection(private val activity: MainActivity) {
         activity.binding.weightDetailButton.setOnClickListener { view ->
             view.clickHaptic()
             openWeightHistory()
+        }
+        activity.binding.careScheduleButton.setOnClickListener { view ->
+            view.clickHaptic()
+            openCareSchedule()
         }
     }
 
@@ -947,6 +976,15 @@ internal class HomeSection(private val activity: MainActivity) {
 
     private fun openEditor(id: Long?) = activity.startActivity(Intent(activity, ReptileEditActivity::class.java).apply { id?.let { putExtra(ReptileEditActivity.EXTRA_ID, it) } })
     private fun openDetail(id: Long) = activity.startActivity(Intent(activity, ReptileDetailActivity::class.java).putExtra(ReptileDetailActivity.EXTRA_ID, id))
+    private fun openCareSchedule() {
+        val reptileId = activity.selectedReptileId
+        if (reptileId == null) {
+            activity.showBriefToast(if (activity.reptiles.isEmpty()) "먼저 개체를 등록해 주세요" else "먼저 개체를 선택해 주세요")
+            return
+        }
+        activity.startActivity(Intent(activity, CareScheduleActivity::class.java).putExtra(CareScheduleActivity.EXTRA_REPTILE_ID, reptileId))
+    }
+
     private fun openWeightHistory() {
         val reptileId = activity.selectedReptileId
         if (reptileId == null) {
