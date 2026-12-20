@@ -1,14 +1,15 @@
 package com.hsm.beardylog
 
 import android.Manifest
-import android.animation.ValueAnimator
 import android.content.pm.PackageManager
 import android.os.Build
 import android.content.Intent
+import android.graphics.drawable.Animatable2
+import android.graphics.drawable.AnimatedVectorDrawable
+import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.LinearInterpolator
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import androidx.activity.BackEventCompat
@@ -17,7 +18,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.core.animation.doOnEnd
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import androidx.core.widget.NestedScrollView
@@ -122,42 +122,28 @@ class MainActivity : AppBaseActivity() {
         if (!granted) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
-    /** 흐릿한 빛 덩어리가 로고로 맺히는 시작 인트로. 색은 선택한 테마를 따른다.
-     *  RenderEffect가 없는 API 31 미만에서도 같도록, 미리 블러 처리한 이미지들을 크로스페이드한다. */
+    /** 흐린 B에 획을 따라 색이 채워지는 시작 인트로(avd_splash_mark). 색은 선택한 테마를 따른다.
+     *  획은 렌더 스레드에서 그려져 초기화로 메인 스레드가 바빠도 끊기지 않는다. 다 그린 뒤 살짝 커지며 사라진다. */
     private fun playStartupIntro(onFinished: () -> Unit) {
         val decorView = window.decorView as ViewGroup
         val intro = ViewStartupIntroBinding.inflate(layoutInflater, decorView, false)
         decorView.addView(intro.root)
 
-        val animator = ValueAnimator.ofFloat(0f, STARTUP_INTRO_DURATION_MS).apply {
-            // 아래 단계 시각은 원래 1.8초 기준으로 두고, 재생만 짧게 해서 전체를 같은 비율로 빠르게 한다
-            duration = STARTUP_INTRO_PLAY_MS
-            interpolator = LinearInterpolator()
-            addUpdateListener {
-                val t = it.animatedValue as Float // 1.8초 기준 타임라인 위치(ms)
-                intro.splashGlow.alpha = progress(t, 100f, 500f) * (1f - progress(t, 700f, 1200f))
-                intro.splashBlurLarge.alpha = progress(t, 150f, 500f) * (1f - progress(t, 600f, 850f))
-                intro.splashBlurMedium.alpha = progress(t, 450f, 700f) * (1f - progress(t, 800f, 1050f))
-                intro.splashBlurSmall.alpha = progress(t, 700f, 900f) * (1f - progress(t, 1000f, 1250f))
-                intro.splashSharp.alpha = progress(t, 900f, 1100f)
-                // 살짝 큰 상태에서 제자리로 내려앉았다가, 퇴장할 때 다시 커지며 화면 전체가 사라진다
-                val settle = 1f - progress(t, 100f, 1250f)
-                val exit = progress(t, 1500f, STARTUP_INTRO_DURATION_MS)
-                val scale = (1f + 0.2f * settle * settle) * (1f + 0.25f * exit)
-                intro.splashMark.scaleX = scale
-                intro.splashMark.scaleY = scale
-                intro.root.alpha = 1f - exit
+        val mark = intro.splashMark.drawable as AnimatedVectorDrawable
+        mark.registerAnimationCallback(object : Animatable2.AnimationCallback() {
+            override fun onAnimationEnd(drawable: Drawable?) {
+                intro.splashMark.animate().scaleX(1.25f).scaleY(1.25f)
+                    .setStartDelay(STARTUP_INTRO_HOLD_MS).setDuration(STARTUP_INTRO_EXIT_MS).start()
+                intro.root.animate().alpha(0f)
+                    .setStartDelay(STARTUP_INTRO_HOLD_MS).setDuration(STARTUP_INTRO_EXIT_MS)
+                    .withEndAction {
+                        decorView.removeView(intro.root)
+                        onFinished()
+                    }.start()
             }
-            doOnEnd {
-                decorView.removeView(intro.root)
-                onFinished()
-            }
-        }
-        // 첫 프레임을 그린 뒤 시작해야 초기화 작업에 앞부분이 끊기지 않는다
-        intro.root.post { animator.start() }
+        })
+        intro.root.post { mark.start() }
     }
-
-    private fun progress(t: Float, from: Float, to: Float) = ((t - from) / (to - from)).coerceIn(0f, 1f)
 
     private fun setupRootContent() {
         mainColumn = binding.mainColumn
@@ -618,8 +604,8 @@ class MainActivity : AppBaseActivity() {
         private const val BOTTOM_BAR_RELEASE_MS = 360L
         private const val TAB_BACK_FINISH_MS = 220L
         private const val TAB_BACK_PARALLAX = 0.25f
-        private const val STARTUP_INTRO_DURATION_MS = 1800f
-        private const val STARTUP_INTRO_PLAY_MS = 1100L
+        private const val STARTUP_INTRO_HOLD_MS = 100L
+        private const val STARTUP_INTRO_EXIT_MS = 200L
         private const val WIDE_TWO_PANE_MAX_WIDTH_DP = 1040
         private const val WIDE_SINGLE_PANE_MAX_WIDTH_DP = 720
     }

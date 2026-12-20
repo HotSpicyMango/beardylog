@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 시작 인트로: 흐린 B 위를 펜으로 쓰듯 세로획 → 둥근 획 순서로 색이 채워진다.
+     B 모양은 앱 아이콘과 같고(뷰포트 432도 ic_launcher_foreground와 같음), 굵은 획을 그 모양으로 잘라 보여 준다.
+     clip-path는 evenOdd를 무시하므로, B의 구멍은 바깥선과 반대 방향으로 그려서 뚫는다. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="300dp"
+            android:height="300dp"
+            android:viewportWidth="432"
+            android:viewportHeight="432">
+            <path
+                android:fillAlpha="0.18"
+                android:fillColor="?attr/beardyAccent"
+                android:pathData="M152.5,144.5L245,144.5C268,144.5 283,158 283,178C283,194 276,206 263,212C278,218 286.5,230 286.5,246C286.5,268 270,283.5 246,283.5L152.5,283.5ZM198,175L198,198L226,198C233,198 238,193 238,186.5C238,180 233,175 226,175ZM198,227L198,250L229,250C236,250 241,245 241,238.5C241,232 236,227 229,227Z" />
+            <group>
+                <clip-path
+                    android:pathData="M152.5,144.5L245,144.5C268,144.5 283,158 283,178C283,194 276,206 263,212C278,218 286.5,230 286.5,246C286.5,268 270,283.5 246,283.5L152.5,283.5ZM198,175L198,198L226,198C233,198 238,193 238,186.5C238,180 233,175 226,175ZM198,227L198,250L229,250C236,250 241,245 241,238.5C241,232 236,227 229,227Z" />
+                <path
+                    android:name="stem"
+                    android:pathData="M175,144L175,284"
+                    android:strokeColor="?attr/beardyAccent"
+                    android:strokeWidth="50"
+                    android:trimPathEnd="0" />
+                <path
+                    android:name="bowls"
+                    android:pathData="M198,160L245,160C256,160 261,168 261,179C261,197 250,212 235,212L198,212L235,212C254,212 264,228 264,246C264,260 256,267 246,267L198,267"
+                    android:strokeColor="?attr/beardyAccent"
+                    android:strokeWidth="50"
+                    android:trimPathEnd="0" />
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="stem">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="250"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="trimPathEnd"
+                android:startOffset="80"
+                android:valueFrom="0"
+                android:valueTo="1"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+    <target android:name="bowls">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="480"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="trimPathEnd"
+                android:startOffset="320"
+                android:valueFrom="0"
+                android:valueTo="1"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+</animated-vector>
