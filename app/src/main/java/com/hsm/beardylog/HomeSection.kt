@@ -339,6 +339,19 @@ internal class HomeSection(private val activity: MainActivity) {
         add(reptile.gender?.ifBlank { "미구분" } ?: "미구분")
     }.joinToString(" · ")
 
+    /** 미리 불러오기와 화면 표시가 같은 요청을 써야 Glide 메모리 캐시가 맞는다. */
+    private fun profilePhotoRequest(uri: String) = Glide.with(activity)
+        .load(android.net.Uri.parse(uri))
+        .override(dp(56), dp(56))
+        .centerCrop()
+        .placeholder(R.drawable.ic_lizard_placeholder)
+        .error(R.drawable.ic_lizard_placeholder)
+
+    /** 개체 선택 커튼을 처음 열 때 기본 그림이 보였다 바뀌지 않도록, 앞쪽 개체 사진을 미리 불러 둔다. */
+    internal fun preloadProfilePhotos() {
+        sortedProfiles().take(PRELOAD_PHOTO_LIMIT).mapNotNull { it.photoUri }.forEach { profilePhotoRequest(it).preload() }
+    }
+
     /** 같은 사진을 다시 불러오면 깜빡이므로, 표시 중인 사진이 바뀔 때만 새로 그린다. */
     private fun bindProfilePhoto(
         image: ImageView, reptile: Reptile?, showAddIcon: Boolean = false,
@@ -363,12 +376,7 @@ internal class HomeSection(private val activity: MainActivity) {
         image.imageTintList = null
         image.setImageResource(R.drawable.ic_lizard_placeholder)
         reptile?.photoUri?.let { uri ->
-            Glide.with(activity)
-                .load(android.net.Uri.parse(uri))
-                .override(dp(56), dp(56))
-                .centerCrop()
-                .placeholder(R.drawable.ic_lizard_placeholder)
-                .error(R.drawable.ic_lizard_placeholder)
+            profilePhotoRequest(uri)
                 .apply {
                     if (onPhoto != null) listener(object : com.bumptech.glide.request.RequestListener<android.graphics.drawable.Drawable> {
                         override fun onLoadFailed(
@@ -654,7 +662,7 @@ internal class HomeSection(private val activity: MainActivity) {
             val bar = activity.binding.bottomNavWrapper
             val limit = minOf(
                 homeScroll?.let { IntArray(2).also(it::getLocationInWindow)[1] + it.height } ?: Int.MAX_VALUE,
-                bar?.let { IntArray(2).also(it::getLocationInWindow)[1] - it.translationY.toInt() } ?: Int.MAX_VALUE,
+                bar?.let { IntArray(2).also(it::getLocationInWindow)[1] } ?: Int.MAX_VALUE,
             )
             content.measure(
                 View.MeasureSpec.makeMeasureSpec(card.width - container.paddingStart - container.paddingEnd, View.MeasureSpec.EXACTLY),
@@ -1067,6 +1075,7 @@ internal class HomeSection(private val activity: MainActivity) {
     companion object {
         private const val NOTICE_URL = "https://raw.githubusercontent.com/HotSpicyMango/beardylog/master/notice.txt"
         private const val PROFILE_CELL_MIN_WIDTH_DP = 76
+        private const val PRELOAD_PHOTO_LIMIT = 24
         private const val SELECT_ANIM_MS = 280L
         private const val SWEEP_ANIM_MS = 520L
         private const val CARD_STROKE_DP = 2

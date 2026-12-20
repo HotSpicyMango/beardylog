@@ -15,7 +15,6 @@ import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.constraintlayout.widget.ConstraintLayout
-import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.animation.doOnEnd
@@ -29,13 +28,13 @@ import com.hsm.beardylog.data.Reptile
 import com.hsm.beardylog.data.ReptileRepository
 import com.hsm.beardylog.data.WeightChartPreferences
 import com.hsm.beardylog.notification.NotificationSettings
-import com.hsm.beardylog.ui.BottomBarScrollBehavior
 import com.hsm.beardylog.ui.NavBarScrubber
 import com.hsm.beardylog.databinding.ActivityMainBinding
 import com.hsm.beardylog.databinding.ViewStartupIntroBinding
 import com.hsm.beardylog.viewmodel.ReptileViewModel
 import com.hsm.beardylog.viewmodel.ReptileViewModelFactory
 import java.time.LocalDate
+import kotlinx.coroutines.Job
 
 class MainActivity : AppBaseActivity() {
     internal lateinit var binding: ActivityMainBinding
@@ -77,12 +76,12 @@ class MainActivity : AppBaseActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         // 테마 변경 등으로 다시 만들어질 때는 인트로를 생략한다.
-        // 업데이트 확인은 처음 실행 때만 하고(회전·테마 변경마다 창이 또 뜨지 않게), 업데이트 시트와
-        // 알림 권한 창이 인트로 위로 올라오지 않도록 인트로가 끝난 뒤에 띄운다.
+        // 업데이트 시트와 알림 권한 창은 인트로 위로 올라오지 않도록 인트로가 끝난 뒤에 띄운다.
+        val introFinished = Job()
         if (savedInstanceState == null) {
             playStartupIntro {
-                if (isUpdateCheckEnabled()) settingsSection.checkForUpdate()
                 requestNotificationPermissionIfNeeded()
+                introFinished.complete()
             }
         } else {
             requestNotificationPermissionIfNeeded()
@@ -91,6 +90,8 @@ class MainActivity : AppBaseActivity() {
         registerBackHandler()
         restoreMainState(savedInstanceState)
         setupDataLayer()
+        // 업데이트 확인은 처음 실행 때만 한다(회전·테마 변경마다 창이 또 뜨지 않게). 요청은 인트로 동안 미리 보낸다.
+        if (savedInstanceState == null && isUpdateCheckEnabled()) settingsSection.checkForUpdate(showAfter = introFinished)
         homeSection.setup()
         setupBottomNavigation(savedInstanceState)
         settingsSection.showPendingThemeTransition()
@@ -173,8 +174,7 @@ class MainActivity : AppBaseActivity() {
     }
 
     /** 떠 있는 하단바에 마지막 항목이 가려지지 않도록 아래 여백을 준다.
-     *  스크롤 뷰는 clipToPadding을 꺼서 콘텐츠가 바 뒤로 비쳐 보이도록 하고,
-     *  중첩 스크롤을 켜서 스크롤 방향에 따라 바가 숨거나 나타나게 한다(BottomBarScrollBehavior). */
+     *  스크롤 뷰는 clipToPadding을 꺼서 콘텐츠가 바 뒤로 비쳐 보이도록 한다. */
     private fun applyBottomBarClearance(content: View) {
         applyWideContentWidth(content)
         val wrapper = binding.bottomNavWrapper ?: return // 넓은 화면은 레일이 옆에 있어 가릴 것이 없다
@@ -187,8 +187,6 @@ class MainActivity : AppBaseActivity() {
         padded.setPadding(padded.paddingLeft, padded.paddingTop, padded.paddingRight, base + barHeight)
         if (content is ViewGroup && (content is ScrollView || content is NestedScrollView || content is RecyclerView)) {
             content.clipToPadding = false
-            // 일반 ScrollView는 중첩 스크롤이 기본으로 꺼져 있어 CoordinatorLayout까지 스크롤이 전달되지 않는다
-            content.isNestedScrollingEnabled = true
         }
     }
 
@@ -419,6 +417,7 @@ class MainActivity : AppBaseActivity() {
             if (selectedReptileId != null && reptiles.none { reptile -> reptile.id == selectedReptileId }) selectedReptileId = null
             renderProfiles()
             renderDashboard()
+            homeSection.preloadProfilePhotos()
             if (currentSection == MainSection.MEMORIAL) memorialSection.refresh()
         }
     }
@@ -585,15 +584,9 @@ class MainActivity : AppBaseActivity() {
         mainColumn.addView(content, 0, LinearLayout.LayoutParams(match, 0, 1f))
         applyBottomBarClearance(content)
         currentTopContent = content
-        // 달력 상세처럼 하단바가 없는 화면에서는 숨기고, 그 밖의 새 화면(탭 전환 등)에서는 다시 보여 준다
-        binding.bottomNavWrapper?.let { wrapper ->
-            wrapper.isVisible = content.getTag(R.id.hides_bottom_bar) != true
-            bottomBarBehavior()?.slideUp(wrapper)
-        }
+        // 달력 상세처럼 하단바가 없는 화면에서는 숨긴다
+        binding.bottomNavWrapper?.isVisible = content.getTag(R.id.hides_bottom_bar) != true
     }
-
-    private fun bottomBarBehavior(): BottomBarScrollBehavior? =
-        (binding.bottomNavWrapper?.layoutParams as? CoordinatorLayout.LayoutParams)?.behavior as? BottomBarScrollBehavior
 
     // ---- 다른 섹션이 호출하는 Home 진입점 (실제 구현은 HomeSection) ----
     internal fun renderDashboard() = homeSection.renderDashboard()

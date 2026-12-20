@@ -49,12 +49,12 @@
     <color name="palette_rose_text_secondary">#FFA8A8A8</color>
 
     <!-- 다크: 무채색에 테마색을 살짝만 섞은 바탕, 포인트(메인색·버튼)는 테마색 -->
-    <color name="palette_coral_accent">#FFF6B39A</color>
-    <color name="palette_coral_container">#FF403734</color>
-    <color name="palette_coral_background">#FF1E1816</color>
-    <color name="palette_coral_surface">#FF2B2421</color>
-    <color name="palette_coral_button">#FFF3A688</color>
-    <color name="palette_coral_on_button">#FF3A190C</color>
+    <color name="palette_coral_accent">#FFFFB27A</color>
+    <color name="palette_coral_container">#FF42352C</color>
+    <color name="palette_coral_background">#FF1E1814</color>
+    <color name="palette_coral_surface">#FF2B231E</color>
+    <color name="palette_coral_button">#FFFFA05C</color>
+    <color name="palette_coral_on_button">#FF3A1A00</color>
     <color name="palette_coral_text_primary">#FFEDEDED</color>
     <color name="palette_coral_text_secondary">#FFA8A8A8</color>
 

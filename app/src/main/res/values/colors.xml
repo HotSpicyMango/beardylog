@@ -47,14 +47,14 @@
     <color name="palette_rose_text_primary">#33222A</color>
     <color name="palette_rose_text_secondary">#7A6570</color>
 
-    <color name="palette_coral_accent">#A24E2E</color>
-    <color name="palette_coral_container">#FBE3D8</color>
-    <color name="palette_coral_background">#FFF7F3</color>
+    <color name="palette_coral_accent">#D9600F</color>
+    <color name="palette_coral_container">#FFE7D4</color>
+    <color name="palette_coral_background">#FFF8F2</color>
     <color name="palette_coral_surface">#FFFFFF</color>
-    <color name="palette_coral_button">#B95834</color>
+    <color name="palette_coral_button">#EE7420</color>
     <color name="palette_coral_on_button">#FFFFFF</color>
-    <color name="palette_coral_text_primary">#2E1F19</color>
-    <color name="palette_coral_text_secondary">#78645B</color>
+    <color name="palette_coral_text_primary">#2E1F15</color>
+    <color name="palette_coral_text_secondary">#7A6455</color>
 
     <!-- 2027(라이트): 하늘색(#97B4D6)을 버튼에 쓰고, 글자·아이콘은 대비를 위해 짙은 블루 -->
     <color name="palette_aqua_accent">#3E5F86</color>

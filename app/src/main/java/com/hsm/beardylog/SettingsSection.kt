@@ -1502,8 +1502,9 @@ internal class SettingsSection(private val activity: MainActivity) {
     private fun versionCode(info: PackageInfo): Long = info.longVersionCode
 
     /** GitHub Releases는 공개 저장소라 로그인 없이 바로 확인할 수 있어서, 자동 시작 체크(silent)와
-     *  수동 "지금 업데이트 확인" 버튼이 똑같은 함수를 쓴다 — showNoUpdateToast로 결과 알림 여부만 다르다. */
-    fun checkForUpdate(showNoUpdateToast: Boolean = false) {
+     *  수동 "지금 업데이트 확인" 버튼이 똑같은 함수를 쓴다 — showNoUpdateToast로 결과 알림 여부만 다르다.
+     *  showAfter를 넘기면 요청은 바로 보내고, 결과는 그 작업이 끝난 뒤에 보여 준다. */
+    fun checkForUpdate(showNoUpdateToast: Boolean = false, showAfter: Job? = null) {
         activity.lifecycleScope.launch {
             val includePrereleases = activity.appSettings.updateChannelIsBeta
             val release = runCatching {
@@ -1512,6 +1513,7 @@ internal class SettingsSection(private val activity: MainActivity) {
                 if (showNoUpdateToast) activity.showBriefToast(updateFailureMessage(error))
                 return@launch
             }
+            showAfter?.join()
             val currentVersion = packageInfo().versionName.orEmpty()
             when {
                 release != null && GitHubUpdateChecker.isNewerVersion(release.versionName, currentVersion) ->
