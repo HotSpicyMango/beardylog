@@ -66,6 +66,9 @@ class MainActivity : AppBaseActivity() {
     ) { result ->
         settingsSection.handleDriveAuthorizationResult(result)
     }
+    internal val backupFileLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri -> uri?.let(settingsSection::saveBackupFile) }
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { /* 거부해도 앱은 정상 동작하고, 알림만 안 뜬다. 별도 안내 없이 넘어간다. */ }

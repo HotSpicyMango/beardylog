@@ -138,6 +138,57 @@ class ProfileBackupManagerTest {
         assertEquals(null, database.reptileDao().all().single().photoUri)
     }
 
+    /** 압축되는 manifest 바로 뒤에 오는 사진도 풀려야 한다. 도중에 압축 수준을 바꾸면 기록이 많을 때 첫 사진이 깨졌다. */
+    @Test
+    fun photoAfterLargeManifestStaysReadable() {
+        val random = java.util.Random(1)
+        val bytes = ByteArray(200_000).also(random::nextBytes)
+        val photo = File(context.cacheDir, "readable-seed.jpg").apply { writeBytes(bytes) }
+        try {
+            val date = LocalDate.of(2026, 8, 26)
+            seedProfile(date, photo)
+            repeat(1_000) { calendarStore.saveTextValue(date.plusDays(it.toLong()), "memo", "메모 ${random.nextInt()}") }
+
+            backupManager.writeArchive(archive)
+            ZipFile(archive).use { zip ->
+                assertArrayEquals(bytes, zip.getInputStream(zip.getEntry("photos/profile_7.jpg")).use { it.readBytes() })
+            }
+        } finally {
+            photo.delete()
+        }
+    }
+
+    /** 예전 버전 백업처럼 사진 한 장이 깨져 있어도 기록은 복원하고 그 사진만 빠져야 한다. */
+    @Test
+    fun damagedPhotoIsSkippedInsteadOfBreakingRestore() {
+        val photo = File(context.cacheDir, "damaged-seed.jpg").apply { writeBytes(ByteArray(4096) { 0x7A }) }
+        try {
+            seedProfile(LocalDate.of(2026, 8, 26), photo)
+            backupManager.writeArchive(archive)
+            // 로컬 헤더의 파일 이름(manifest는 압축돼 있어 처음 나오는 곳이 여기다) 뒤 첫 데이터 바이트를 없는 블록 종류로 바꾼다
+            val zip = archive.readBytes()
+            val name = "photos/profile_7.jpg"
+            val nameAt = zip.toString(Charsets.ISO_8859_1).indexOf(name)
+            val extraLength = zip[nameAt - 2].toInt() and 0xFF
+            zip[nameAt + name.length + extraLength] = 0x07
+            archive.writeBytes(zip)
+
+            database.reptileDao().deleteAll()
+            val preview = backupManager.previewArchive(archive)
+            val result = try {
+                backupManager.restore(preview)
+            } finally {
+                preview.close()
+            }
+            assertEquals(1, result.profileCount)
+            assertEquals(0, result.photoCount)
+            assertEquals(1, result.skippedPhotoCount)
+            assertEquals(null, database.reptileDao().all().single().photoUri)
+        } finally {
+            photo.delete()
+        }
+    }
+
     /** 복원을 반복해도 사진 파일이 쌓이지 않아야 한다. 복원이 만든 고아는 언제나 방금 생긴 파일이라
      *  유예를 두고 훑으면 하나도 안 지워지고, 사용자에게는 '복원할수록 앱 용량이 는다'로 보인다. */
     @Test

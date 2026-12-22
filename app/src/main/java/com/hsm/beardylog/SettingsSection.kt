@@ -67,6 +67,7 @@ import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 import java.net.HttpURLConnection
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -82,6 +83,7 @@ internal class SettingsSection(private val activity: MainActivity) {
     private var driveActionInProgress = false
     private var driveBackupButton: MaterialButton? = null
     private var driveRestoreButton: MaterialButton? = null
+    private var fileBackupButton: MaterialButton? = null
     private var driveBackupStatusText: TextView? = null
     private var driveEmptyStateHintText: TextView? = null
     private var themeTransitionInProgress = false
@@ -358,7 +360,10 @@ internal class SettingsSection(private val activity: MainActivity) {
             }
             SettingsPage.THEME -> addView(themeSettingsCard())
             SettingsPage.NOTIFICATION -> addView(notificationSettingsCard())
-            SettingsPage.BACKUP -> addView(backupSettingsCard())
+            SettingsPage.BACKUP -> {
+                addView(backupSettingsCard())
+                addView(fileBackupCard(), LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(12) })
+            }
             SettingsPage.APP_INFO -> {
                 addView(settingsSectionTitle("업데이트", first = true))
                 addView(updateSettingsCard())
@@ -1007,6 +1012,64 @@ internal class SettingsSection(private val activity: MainActivity) {
         updateDriveActionAvailability()
     }
 
+    private fun fileBackupCard(): View = settingsCard {
+        addView(TextView(context).apply {
+            text = "iPhone으로 옮기기"
+            textSize = 17f
+            typeface = resources.pretendardBold()
+            setTextColor(resColor(R.color.text_primary))
+        })
+        addView(TextView(context).apply {
+            text = "모든 기록과 사진을 ZIP 파일로 저장해요. 파일을 iPhone으로 보낸 뒤, " +
+                "iPhone 앱의 설정에서 '백업 파일에서 복원'으로 열어 주세요"
+            textSize = 13f
+            setTextColor(resColor(R.color.text_secondary))
+            setPadding(0, dp(4), 0, dp(12))
+        })
+        fileBackupButton = MaterialButton(context).apply {
+            text = "ZIP 파일로 저장"
+            setTextColor(resColor(R.color.forest))
+            backgroundTintList = ColorStateList.valueOf(resColor(R.color.forest_light))
+            setOnClickListener { view ->
+                view.clickHaptic()
+                runCatching { activity.backupFileLauncher.launch("BeardyLog_${LocalDate.now()}.zip") }
+                    .onFailure { activity.showBriefToast("파일을 저장할 화면을 열지 못했어요") }
+            }
+            applyButtonHeight(BUTTON_HEIGHT_LARGE_DP)
+            layoutParams = LinearLayout.LayoutParams(match, wrap)
+        }
+        addView(fileBackupButton)
+        updateDriveActionAvailability()
+    }
+
+    /** MainActivity의 backupFileLauncher 콜백에서 위임 호출된다. */
+    fun saveBackupFile(target: Uri) {
+        setDriveActionInProgress(true)
+        fileBackupButton?.text = "저장 중…"
+        activity.lifecycleScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { profileBackupManager.exportTo(target) }
+            }.onSuccess { result ->
+                fileBackupButton?.confirmHaptic()
+                activity.showBriefToast("프로필 ${result.profileCount}개를 ZIP 파일로 저장했어요${photoCountMessage(result)}")
+            }.onFailure { error ->
+                if (error is CancellationException) return@launch
+                fileBackupButton?.rejectHaptic()
+                activity.showBriefToast(
+                    (error as? ProfileBackupManager.NoProfilesToBackupException)?.message ?: "ZIP 파일을 저장하지 못했어요"
+                )
+            }
+            fileBackupButton?.text = "ZIP 파일로 저장"
+            setDriveActionInProgress(false)
+        }
+    }
+
+    private fun photoCountMessage(result: ProfileBackupManager.BackupResult): String = when {
+        result.skippedPhotoCount > 0 -> ", 사진 ${result.skippedPhotoCount}개 제외"
+        result.photoCount > 0 -> ", 사진 ${result.photoCount}개"
+        else -> ""
+    }
+
     private fun requestDriveAuthorization(action: DriveAction) {
         if (driveActionInProgress) return
         if (action == DriveAction.BACKUP && activity.allReptiles.isEmpty()) {
@@ -1101,14 +1164,9 @@ internal class SettingsSection(private val activity: MainActivity) {
                     profileBackupManager.upload(accessToken).also { activity.appSettings.lastDriveBackupAt = it.createdAt }
                 }
             }.onSuccess { result ->
-                val photoMessage = when {
-                    result.skippedPhotoCount > 0 -> ", 사진 ${result.skippedPhotoCount}개 제외"
-                    result.photoCount > 0 -> ", 사진 ${result.photoCount}개"
-                    else -> ""
-                }
                 driveBackupStatusText?.text = "마지막 백업: ${formatBackupTime(result.createdAt)}"
                 driveBackupButton?.confirmHaptic()
-                activity.showBriefToast("프로필 ${result.profileCount}개를 백업했어요$photoMessage")
+                activity.showBriefToast("프로필 ${result.profileCount}개를 백업했어요${photoCountMessage(result)}")
                 finishDriveAction()
             }.onFailure(::failDriveAction)
         }
@@ -1220,7 +1278,7 @@ internal class SettingsSection(private val activity: MainActivity) {
                 activity.appSettings.lastSelectedProfileId = null
                 driveBackupStatusText?.text = "마지막 복원: ${formatBackupTime(System.currentTimeMillis())}"
                 driveRestoreButton?.confirmHaptic()
-                activity.showBriefToast("프로필 ${result.profileCount}개를 복원했어요")
+                activity.showBriefToast("프로필 ${result.profileCount}개를 복원했어요${photoCountMessage(result)}")
                 finishDriveAction()
             }.onFailure(::failDriveAction)
         }
@@ -1238,6 +1296,11 @@ internal class SettingsSection(private val activity: MainActivity) {
             isClickable = canBackup
             alpha = if (canBackup) 1f else DISABLED_BUTTON_ALPHA
             text = if (activity.allReptiles.isEmpty()) "백업할 프로필이 없어요" else "Google Drive에 백업"
+        }
+        fileBackupButton?.apply {
+            isEnabled = canBackup
+            isClickable = canBackup
+            alpha = if (canBackup) 1f else DISABLED_BUTTON_ALPHA
         }
         val canRestore = !driveActionInProgress
         driveRestoreButton?.apply {

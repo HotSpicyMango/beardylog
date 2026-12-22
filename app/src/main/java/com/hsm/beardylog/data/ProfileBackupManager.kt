@@ -2,18 +2,21 @@ package com.hsm.beardylog.data
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.EOFException
 import java.io.File
+import java.io.IOException
 import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.time.Instant
-import java.util.zip.Deflater
 import java.util.zip.ZipEntry
+import java.util.zip.ZipException
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
@@ -72,6 +75,27 @@ class ProfileBackupManager(
         }
     }
 
+    /** Drive 백업과 같은 ZIP을 사용자가 고른 위치에 쓴다. iOS 앱의 "백업 파일에서 복원"이 이 파일을 읽는다. */
+    fun exportTo(target: Uri): BackupResult {
+        val archive = File.createTempFile("backup", ".zip", appContext.cacheDir)
+        try {
+            val result = writeArchive(archive)
+            try {
+                // 기존 파일을 골랐을 때 뒤에 옛 내용이 남지 않도록 비우고 쓴다("t")
+                checkNotNull(appContext.contentResolver.openOutputStream(target, "wt")).use { output ->
+                    archive.inputStream().use { it.copyTo(output) }
+                }
+            } catch (error: Throwable) {
+                // 쓰다 만 파일을 멀쩡한 백업으로 착각하지 않게 지운다
+                runCatching { DocumentsContract.deleteDocument(appContext.contentResolver, target) }
+                throw error
+            }
+            return result
+        } finally {
+            archive.delete()
+        }
+    }
+
     fun download(accessToken: String, remote: RemoteBackup): RestorePreview {
         val downloaded = File.createTempFile("restore", ".tmp", appContext.cacheDir)
         try {
@@ -98,8 +122,7 @@ class ProfileBackupManager(
             zip.putNextEntry(ZipEntry(MANIFEST_ENTRY))
             zip.write(snapshot.toJson().toString().toByteArray(StandardCharsets.UTF_8))
             zip.closeEntry()
-            // 사진은 이미 JPEG/PNG라 다시 압축해봐야 거의 안 줄고 시간만 쓴다.
-            zip.setLevel(Deflater.NO_COMPRESSION)
+            // 여기서 setLevel로 압축을 끄지 말 것: 엔트리를 쓴 뒤 바꾸면 바로 다음 사진이 풀 수 없게 깨진다(Android 13에서 확인).
             snapshot.profiles.forEach { profile ->
                 val uri = profile.entity.photoUri ?: return@forEach
                 if (copyPhotoInto(zip, profilePhotoEntry(profile.entity.id, uri), uri)) photoCount++
@@ -170,16 +193,16 @@ class ProfileBackupManager(
     }
 
     fun restore(preview: RestorePreview): BackupResult {
+        var skippedPhotoCount = 0
         val restoredPhotoFiles = mutableListOf<File>()
         val restoredProfiles = preview.snapshot.profiles.map { profile ->
             val source = profile.entity
             val restoredPhotoUri = profile.photo?.let { photo ->
                 val directory = File(appContext.filesDir, PhotoStore.PROFILE_DIRECTORY).apply { mkdirs() }
                 check(directory.isDirectory) { "프로필 사진 저장 공간을 만들지 못했어요" }
-                File(directory, "profile_${source.id}_${System.currentTimeMillis()}.${photo.extension}").also { file ->
-                    photo.writeTo(file)
-                    restoredPhotoFiles += file
-                }.let(Uri::fromFile).toString()
+                File(directory, "profile_${source.id}_${System.currentTimeMillis()}.${photo.extension}").takeIf { file ->
+                    photo.writeUnlessDamaged(file).also { if (it) restoredPhotoFiles += file else skippedPhotoCount++ }
+                }?.let(Uri::fromFile)?.toString()
             }
             Reptile(
                 source.id,
@@ -204,10 +227,12 @@ class ProfileBackupManager(
             val source = photo.photo ?: return@mapNotNull null
             val directory = File(appContext.filesDir, PhotoStore.MEMORIAL_DIRECTORY).apply { mkdirs() }
             check(directory.isDirectory) { "추억 사진 저장 공간을 만들지 못했어요" }
-            val file = File(directory, "memorial_${photo.reptileId}_${System.currentTimeMillis()}_${photo.id}.${source.extension}").also { file ->
-                source.writeTo(file)
-                restoredMemorialPhotoFiles += file
+            val file = File(directory, "memorial_${photo.reptileId}_${System.currentTimeMillis()}_${photo.id}.${source.extension}")
+            if (!source.writeUnlessDamaged(file)) {
+                skippedPhotoCount++
+                return@mapNotNull null
             }
+            restoredMemorialPhotoFiles += file
             MemorialPhoto(photo.id, photo.reptileId, Uri.fromFile(file).toString(), photo.addedAt)
         }
 
@@ -250,8 +275,19 @@ class ProfileBackupManager(
             createdAt = preview.createdAt,
             profileCount = restoredProfiles.size,
             photoCount = restoredPhotoFiles.size + restoredMemorialPhotoFiles.size,
-            skippedPhotoCount = 0
+            skippedPhotoCount = skippedPhotoCount
         )
+    }
+
+    /** 예전 버전이 만든 백업은 첫 사진이 깨져 있을 수 있다. 그 한 장 때문에 기록 전체를 잃지 않게 깨진 사진만 거른다.
+     *  저장 공간 부족 같은 다른 오류는 그대로 던져 복원을 멈춘다. */
+    private fun BackupPhoto.writeUnlessDamaged(target: File): Boolean = try {
+        writeTo(target)
+        true
+    } catch (error: IOException) {
+        target.delete()
+        if (error !is ZipException && error !is EOFException) throw error
+        false
     }
 
     private fun captureSnapshot(): BackupSnapshot {
