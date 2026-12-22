@@ -433,7 +433,8 @@ internal class CalendarSection(private val activity: MainActivity) {
             val iconSize = when {
                 cellIcons.size <= 2 -> dp(17)
                 cellIcons.size <= 4 -> dp(14)
-                else -> dp(12)
+                cellIcons.size <= 9 -> dp(12)
+                else -> dp(10) // 네 줄이 되어도 칸 높이를 넘지 않게
             }
             addView(android.widget.GridLayout(context).apply {
                 columnCount = cellIcons.size.coerceAtMost(3)
@@ -969,6 +970,8 @@ internal class CalendarSection(private val activity: MainActivity) {
         "구충제" -> R.drawable.ic_calendar_deworm
         "사육장 청소" -> R.drawable.ic_calendar_clean
         "UVB 교체" -> R.drawable.ic_calendar_lamp
+        "칼슘" -> R.drawable.ic_calendar_calcium
+        "비타민" -> R.drawable.ic_calendar_vitamin
         else -> null
     }
 

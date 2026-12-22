@@ -4,6 +4,14 @@ import com.hsm.beardylog.data.Reptile
 import java.text.Collator
 import java.util.Locale
 
+/** 입양일을 따로 저장하기 전에 만든 프로필은 기준일에 입양일이 들어 있다. */
+internal val Reptile.adoptionEpochDay: Long?
+    get() = adoptionDate ?: referenceDate.takeIf { referenceDateType == "입양일" }
+
+/** 입양한 날을 1일째로 센다. 입양일이 없거나 미래면 null. */
+internal fun Reptile.daysTogether(today: Long): Long? =
+    adoptionEpochDay?.let { today - it + 1 }?.takeIf { it >= 1 }
+
 object ProfileSorter {
     const val SORT_BY_NAME = 0
     const val SORT_BY_HATCHING_DATE = 1
@@ -17,7 +25,7 @@ object ProfileSorter {
                 compareBy { it.hatchingDate ?: if (it.referenceDateType == "해칭일") it.referenceDate else Long.MAX_VALUE }
             )
             SORT_BY_ADOPTION_DATE -> reptiles.sortedWith(
-                compareBy { it.adoptionDate ?: if (it.referenceDateType == "입양일") it.referenceDate else Long.MAX_VALUE }
+                compareBy { it.adoptionEpochDay ?: Long.MAX_VALUE }
             )
             else -> {
                 val collator = Collator.getInstance(Locale.KOREAN).apply { strength = Collator.PRIMARY }

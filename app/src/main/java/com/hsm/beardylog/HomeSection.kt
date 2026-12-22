@@ -174,17 +174,18 @@ internal class HomeSection(private val activity: MainActivity) {
             selected == null -> "개체 선택"
             else -> selected.name
         }
+        val together = selected?.daysTogether(LocalDate.now().toEpochDay())?.let { "함께한 지 ${it}일째" }
         b.currentProfileMeta.text = when {
             noProfiles -> "개체 프로필을 추가해 관리를 시작해 보세요"
             selected == null -> "눌러서 관리할 개체를 골라 주세요"
-            else -> profileMeta(selected)
+            else -> listOfNotNull(profileMeta(selected), together).joinToString("\n")
         }
         // 개체가 없으면 시트 대신 바로 추가 화면으로 가므로 펼침 표시를 뺀다
         b.currentProfileName.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, if (noProfiles) null else profileChevron, null)
         b.currentProfileSwitcher.contentDescription = when {
             noProfiles -> "프로필 추가"
             selected == null -> "선택된 개체 없음, 눌러서 개체 고르기"
-            else -> "현재 개체 ${selected.name}, 눌러서 다른 개체 고르기"
+            else -> listOfNotNull("현재 개체 ${selected.name}", together, "눌러서 다른 개체 고르기").joinToString(", ")
         }
         b.profileActionRow.visibility = if (selected == null) View.GONE else View.VISIBLE
         bindProfilePhoto(b.currentProfilePhoto, selected, showAddIcon = noProfiles, onPhoto = ::tintProfileCard)

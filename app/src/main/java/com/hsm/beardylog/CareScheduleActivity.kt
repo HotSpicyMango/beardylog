@@ -262,7 +262,10 @@ class CareScheduleActivity : AppBaseActivity() {
         val actionColor = ColorStateList.valueOf(this@CareScheduleActivity.appColor(colorRes))
         minWidth = 0
         minimumWidth = 0
-        applyButtonHeight(BUTTON_HEIGHT_COMPACT_DP)
+        // 보이는 높이는 36dp로 두고 터치 영역만 48dp로 넓혀, 위아래 줄 버튼이 붙어 보이지 않게 한다
+        applyButtonHeight(48)
+        insetTop = dp(6)
+        insetBottom = dp(6)
         strokeWidth = dp(1)
         strokeColor = actionColor
         setTextColor(actionColor)

@@ -43,6 +43,15 @@ class ProfileSorterTest {
         )
     }
 
+    @Test
+    fun daysTogetherCountsAdoptionDayAsFirstDay() {
+        assertEquals(1L, reptile("오늘", adoptionDate = 100L).daysTogether(100L))
+        assertEquals(101L, reptile("백일 뒤", adoptionDate = 100L).daysTogether(200L))
+        assertEquals(11L, reptile("예전 프로필", referenceDate = 90L, referenceDateType = "입양일").daysTogether(100L))
+        assertEquals(null, reptile("미래", adoptionDate = 101L).daysTogether(100L))
+        assertEquals(null, reptile("입양일 없음", hatchingDate = 50L).daysTogether(100L))
+    }
+
     private fun reptile(
         name: String,
         referenceDate: Long = 0L,
