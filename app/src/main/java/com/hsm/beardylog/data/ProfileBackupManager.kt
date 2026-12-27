@@ -3,6 +3,8 @@ package com.hsm.beardylog.data
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.system.ErrnoException
+import android.system.OsConstants
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
@@ -66,8 +68,11 @@ class ProfileBackupManager(
         try {
             val result = writeArchive(archive)
             uploadArchive(accessToken, archive)
-            listBackupFiles(accessToken).drop(MAX_BACKUPS).forEach { remote ->
-                runCatching { deleteFile(accessToken, remote.id) }
+            // 업로드는 이미 끝났으므로, 여기서 연결이 끊겨도 백업 실패로 알리지 않는다. 남은 옛 백업은 다음 백업 때 지운다.
+            runCatching {
+                listBackupFiles(accessToken).drop(MAX_BACKUPS).forEach { remote ->
+                    runCatching { deleteFile(accessToken, remote.id) }
+                }
             }
             return result
         } finally {
@@ -93,6 +98,20 @@ class ProfileBackupManager(
             return result
         } finally {
             archive.delete()
+        }
+    }
+
+    /** 사용자가 고른 백업 ZIP을 연다. iOS 앱의 "파일로 백업"도 같은 형식이다. */
+    fun openFile(source: Uri): RestorePreview {
+        val copy = File.createTempFile("restore", ".tmp", appContext.cacheDir)
+        try {
+            checkNotNull(appContext.contentResolver.openInputStream(source)) { "고른 파일을 열지 못했어요" }.use { input ->
+                copy.outputStream().use { input.copyTo(it) }
+            }
+            return previewArchive(copy, deleteOnClose = true)
+        } catch (error: Throwable) {
+            copy.delete()
+            throw error
         }
     }
 
@@ -729,6 +748,8 @@ class ProfileBackupManager(
             connection.outputStream.use(writeBody)
             val responseCode = connection.responseCode
             if (responseCode !in 200..299) throw DriveBackupException(failureMessage(connection, responseCode))
+        } catch (error: IOException) {
+            throw connectionFailure(error)
         } finally {
             connection.disconnect()
         }
@@ -745,9 +766,18 @@ class ProfileBackupManager(
             val responseCode = connection.responseCode
             if (responseCode !in 200..299) throw DriveBackupException(failureMessage(connection, responseCode))
             connection.inputStream.use { input -> target.outputStream().use { input.copyTo(it) } }
+        } catch (error: IOException) {
+            throw connectionFailure(error)
         } finally {
             connection.disconnect()
         }
+    }
+
+    /** "Software caused connection abort" 같은 영어 원문 대신 할 일을 알려준다. 내려받다가 폰 저장공간이 찬 경우는 연결 문제가 아니라 그대로 둔다. */
+    private fun connectionFailure(error: IOException): Exception {
+        val storageFull = generateSequence<Throwable>(error) { it.cause }
+            .any { it is ErrnoException && it.errno == OsConstants.ENOSPC }
+        return if (storageFull) error else DriveBackupException("인터넷 연결이 끊겼어요. 연결을 확인하고 다시 시도해 주세요")
     }
 
     private fun failureMessage(connection: HttpURLConnection, responseCode: Int): String =
@@ -786,6 +816,8 @@ class ProfileBackupManager(
                 ?: ByteArray(0)
             if (responseCode !in 200..299) throw DriveBackupException(driveErrorMessage(response, responseCode))
             return response
+        } catch (error: IOException) {
+            throw connectionFailure(error)
         } finally {
             connection.disconnect()
         }
@@ -857,7 +889,8 @@ class ProfileBackupManager(
         fun writeTo(target: File)
 
         class Entry(private val archive: ZipFile, private val entry: ZipEntry) : BackupPhoto {
-            override val extension: String get() = entry.name.substringAfterLast('.', "jpg")
+            override val extension: String get() =
+                entry.name.substringAfterLast('.').lowercase().takeIf { it in KNOWN_PHOTO_EXTENSIONS } ?: "jpg"
             override fun writeTo(target: File) {
                 archive.getInputStream(entry).use { input ->
                     target.outputStream().use { input.copyTo(it) }

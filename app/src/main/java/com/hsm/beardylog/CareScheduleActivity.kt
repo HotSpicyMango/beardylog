@@ -40,6 +40,11 @@ class CareScheduleActivity : AppBaseActivity() {
     private val weekDays: List<String> get() = resources.getStringArray(R.array.week_days).toList()
     private fun careTypePosition() = careTypes.indexOf(binding.typeInput.text.toString()).coerceAtLeast(0)
     private fun repeatDayPosition() = weekDays.indexOf(binding.dayInput.text.toString()).coerceAtLeast(0)
+    private fun mealTimeChips() = listOf(binding.morningChip, binding.eveningChip)
+    private fun memoFromForm(): String = CareSchedule.memoWithMealTime(
+        mealTimeChips().firstOrNull { it.isChecked }?.text?.toString(),
+        binding.memoInput.text?.toString()?.trim().orEmpty()
+    )
     private data class FormState(
         val editingScheduleId: Long?,
         val selectedDate: LocalDate,
@@ -84,6 +89,7 @@ class CareScheduleActivity : AppBaseActivity() {
             }
             updateMode(checkedId == R.id.repeatRadio)
         }
+        mealTimeChips().forEach { chip -> chip.setOnClickListener { it.selectionHaptic() } }
         binding.dateButton.setOnClickListener { view ->
             view.clickHaptic()
             pickDate()
@@ -129,7 +135,7 @@ class CareScheduleActivity : AppBaseActivity() {
             this.reptileId = reptileId
             scheduledDate = selectedDate.toEpochDay()
             careType = careTypes[careTypePosition()]
-            memo = binding.memoInput.text?.toString()?.trim().orEmpty()
+            memo = memoFromForm()
             repeatDayOfWeek = if (repeating) repeatDayPosition() + 1 else null
         }
         val updateId = editingScheduleId
@@ -146,6 +152,7 @@ class CareScheduleActivity : AppBaseActivity() {
             }.onSuccess {
                 editingScheduleId = null
                 binding.memoInput.text?.clear()
+                binding.mealTimeGroup.clearCheck()
                 binding.saveButton.text = "일정 저장"
                 binding.saveButton.isEnabled = true
                 initialFormState = currentFormState()
@@ -311,7 +318,10 @@ class CareScheduleActivity : AppBaseActivity() {
     private fun applyEdit(schedule: CareSchedule) {
         editingScheduleId = schedule.id
         binding.saveButton.text = "일정 수정"
-        binding.memoInput.setText(schedule.memo.orEmpty())
+        val memo = schedule.memo.orEmpty()
+        val mealTime = CareSchedule.mealTimeOf(memo)
+        mealTimeChips().forEach { it.isChecked = it.text.toString() == mealTime }
+        binding.memoInput.setText(CareSchedule.memoWithoutMealTime(memo))
         binding.typeInput.setText(careTypes.getOrElse(careTypes.indexOf(schedule.careType)) { careTypes.first() }, false)
         selectedDate = LocalDate.ofEpochDay(schedule.scheduledDate)
         val repeatDay = schedule.repeatDayOfWeek
@@ -367,7 +377,7 @@ class CareScheduleActivity : AppBaseActivity() {
         repeating = binding.repeatRadio.isChecked,
         repeatDayPosition = repeatDayPosition(),
         careTypePosition = careTypePosition(),
-        memo = binding.memoInput.text?.toString()?.trim().orEmpty()
+        memo = memoFromForm()
     )
 
 

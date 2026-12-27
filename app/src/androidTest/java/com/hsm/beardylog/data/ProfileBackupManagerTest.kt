@@ -189,6 +189,40 @@ class ProfileBackupManagerTest {
         }
     }
 
+    /** iOS 앱이 실제로 만든 백업(무압축 ZIP, null 필드 생략)을 파일에서 골라 복원할 수 있어야 한다. */
+    @Test
+    fun iosBackupFileRestores() {
+        val picked = File(context.cacheDir, "ios-backup.zip")
+        InstrumentationRegistry.getInstrumentation().context.assets.open("ios-backup-v2.zip").use { input ->
+            picked.outputStream().use { input.copyTo(it) }
+        }
+        try {
+            val preview = backupManager.openFile(Uri.fromFile(picked))
+            val result = try {
+                backupManager.restore(preview)
+            } finally {
+                preview.close()
+            }
+            val manifest = ZipFile(picked).use { zip ->
+                JSONObject(zip.getInputStream(zip.getEntry("manifest.json")).use { it.readBytes() }.toString(Charsets.UTF_8))
+            }
+            fun expected(key: String) = manifest.getJSONArray(key).length()
+            assertEquals(0, result.skippedPhotoCount)
+            assertEquals(preview.photoCount, result.photoCount)
+            assertTrue("사진이 든 백업이어야 한다", result.photoCount > 0)
+            assertEquals(expected("profiles"), database.reptileDao().all().size)
+            assertEquals(expected("weightRecords"), database.weightRecordDao().all().size)
+            assertEquals(expected("careSchedules"), database.careScheduleDao().all().size)
+            assertEquals(expected("careLogs"), database.careLogDao().all().size)
+            assertEquals(expected("breedingPairs"), database.breedingPairDao().all().size)
+            assertEquals(expected("clutches"), database.clutchDao().all().size)
+            assertEquals(expected("hatchlings"), database.hatchlingDao().all().size)
+            assertEquals(manifest.getJSONObject("calendarEntries").length(), calendarStore.exportAll().size)
+        } finally {
+            picked.delete()
+        }
+    }
+
     /** 복원을 반복해도 사진 파일이 쌓이지 않아야 한다. 복원이 만든 고아는 언제나 방금 생긴 파일이라
      *  유예를 두고 훑으면 하나도 안 지워지고, 사용자에게는 '복원할수록 앱 용량이 는다'로 보인다. */
     @Test

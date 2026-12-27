@@ -64,6 +64,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import java.net.HttpURLConnection
 import java.time.Instant
@@ -84,6 +85,7 @@ internal class SettingsSection(private val activity: MainActivity) {
     private var driveBackupButton: MaterialButton? = null
     private var driveRestoreButton: MaterialButton? = null
     private var fileBackupButton: MaterialButton? = null
+    private var fileRestoreButton: MaterialButton? = null
     private var driveBackupStatusText: TextView? = null
     private var driveEmptyStateHintText: TextView? = null
     private var themeTransitionInProgress = false
@@ -1014,14 +1016,14 @@ internal class SettingsSection(private val activity: MainActivity) {
 
     private fun fileBackupCard(): View = settingsCard {
         addView(TextView(context).apply {
-            text = "iPhone으로 옮기기"
+            text = "파일로 백업·복원"
             textSize = 17f
             typeface = resources.pretendardBold()
             setTextColor(resColor(R.color.text_primary))
         })
         addView(TextView(context).apply {
-            text = "모든 기록과 사진을 ZIP 파일로 저장해요. 파일을 iPhone으로 보낸 뒤, " +
-                "iPhone 앱의 설정에서 '백업 파일에서 복원'으로 열어 주세요"
+            text = "모든 기록과 사진을 ZIP 파일로 저장하고 불러와요. " +
+                "iPhone 앱에서 만든 백업 파일도 불러올 수 있고, 여기서 저장한 파일도 iPhone 앱에서 열려요"
             textSize = 13f
             setTextColor(resColor(R.color.text_secondary))
             setPadding(0, dp(4), 0, dp(12))
@@ -1039,7 +1041,36 @@ internal class SettingsSection(private val activity: MainActivity) {
             layoutParams = LinearLayout.LayoutParams(match, wrap)
         }
         addView(fileBackupButton)
+        fileRestoreButton = MaterialButton(context).apply {
+            text = "ZIP 파일에서 복원"
+            setTextColor(resColor(R.color.forest))
+            backgroundTintList = ColorStateList.valueOf(resColor(R.color.forest_light))
+            setOnClickListener { view ->
+                view.clickHaptic()
+                // 메신저 등으로 받은 ZIP은 종류가 다르게 표시되기도 한다
+                val types = arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")
+                runCatching { activity.restoreFileLauncher.launch(types) }
+                    .onFailure { activity.showBriefToast("파일을 고를 화면을 열지 못했어요") }
+            }
+            applyButtonHeight(BUTTON_HEIGHT_LARGE_DP)
+            layoutParams = LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(8) }
+        }
+        addView(fileRestoreButton)
         updateDriveActionAvailability()
+    }
+
+    /** MainActivity의 restoreFileLauncher 콜백에서 위임 호출된다. */
+    fun openBackupFile(source: Uri) {
+        if (driveActionInProgress) return
+        setDriveActionInProgress(true)
+        activity.lifecycleScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { profileBackupManager.openFile(source) }
+            }.onSuccess { preview ->
+                setDriveActionInProgress(false)
+                showRestoreConfirmation(preview)
+            }.onFailure(::failDriveAction)
+        }
     }
 
     /** MainActivity의 backupFileLauncher 콜백에서 위임 호출된다. */
@@ -1234,7 +1265,7 @@ internal class SettingsSection(private val activity: MainActivity) {
     private fun showRestoreConfirmation(preview: ProfileBackupManager.RestorePreview) {
         pendingRestorePreview = preview
         MaterialAlertDialogBuilder(activity)
-            .setTitle("Google Drive 백업 복원")
+            .setTitle("백업 복원")
             .setMessage(
                 "백업 일시: ${formatBackupTime(preview.createdAt)}\n" +
                     "프로필: ${preview.profileCount}개\n" +
@@ -1303,10 +1334,10 @@ internal class SettingsSection(private val activity: MainActivity) {
             alpha = if (canBackup) 1f else DISABLED_BUTTON_ALPHA
         }
         val canRestore = !driveActionInProgress
-        driveRestoreButton?.apply {
-            isEnabled = canRestore
-            isClickable = canRestore
-            alpha = if (canRestore) 1f else DISABLED_BUTTON_ALPHA
+        listOfNotNull(driveRestoreButton, fileRestoreButton).forEach {
+            it.isEnabled = canRestore
+            it.isClickable = canRestore
+            it.alpha = if (canRestore) 1f else DISABLED_BUTTON_ALPHA
         }
         driveEmptyStateHintText?.visibility = if (activity.allReptiles.isEmpty()) View.VISIBLE else View.GONE
     }
@@ -1330,7 +1361,8 @@ internal class SettingsSection(private val activity: MainActivity) {
             is ProfileBackupManager.InvalidBackupException -> error.message.orEmpty()
             is ProfileBackupManager.DriveBackupException -> error.message.orEmpty()
             is ApiException -> driveAuthorizationFailureMessage(error)
-            else -> error.message?.takeIf { it.isNotBlank() } ?: "Google Drive 작업에 실패했어요"
+            is IOException -> "파일을 읽거나 저장하지 못했어요. 폰의 저장공간을 확인하고 다시 시도해 주세요"
+            else -> error.message?.takeIf { it.isNotBlank() } ?: "백업 작업에 실패했어요"
         }
         driveBackupButton?.rejectHaptic()
         driveBackupStatusText?.text = message

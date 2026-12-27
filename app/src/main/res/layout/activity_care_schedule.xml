@@ -15,6 +15,10 @@
             <com.google.android.material.textfield.TextInputLayout android:id="@+id/typeInputLayout" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:hint="식단 종류" style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu" app:endIconMode="dropdown_menu">
                 <AutoCompleteTextView android:id="@+id/typeInput" android:popupBackground="@drawable/bg_popup_menu" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="none" />
             </com.google.android.material.textfield.TextInputLayout>
+            <com.google.android.material.chip.ChipGroup android:id="@+id/mealTimeGroup" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" app:singleSelection="true">
+                <com.google.android.material.chip.Chip android:id="@+id/morningChip" style="@style/Widget.Material3.Chip.Filter" android:textAppearance="@style/TextAppearance.Beardylog.PeriodChip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="아침" />
+                <com.google.android.material.chip.Chip android:id="@+id/eveningChip" style="@style/Widget.Material3.Chip.Filter" android:textAppearance="@style/TextAppearance.Beardylog.PeriodChip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="저녁" />
+            </com.google.android.material.chip.ChipGroup>
             <com.google.android.material.textfield.TextInputLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:hint="메모 (예: 귀뚜라미 5마리)" style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
                 <com.google.android.material.textfield.TextInputEditText android:id="@+id/memoInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="textCapSentences|textMultiLine" android:minLines="2" android:gravity="top" android:textColor="?attr/beardyTextPrimary" />
             </com.google.android.material.textfield.TextInputLayout>
