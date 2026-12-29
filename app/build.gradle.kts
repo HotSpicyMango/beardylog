@@ -34,9 +34,9 @@ android {
         applicationId = "com.hsm.beardylog"
         minSdk = 28
         targetSdk = 37
-        versionCode = 43
-        versionName = "2.1.4"
-//      12/27
+        versionCode = 44
+        versionName = "2.1.5"
+//      12/29
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // 마이그레이션 테스트가 옛 버전 스키마를 불러올 수 있도록 Room이 버전별 스키마를 내보낸다.
         javaCompileOptions {
@@ -70,6 +70,13 @@ android {
     buildFeatures {
         viewBinding = true
         buildConfig = true
+    }
+}
+
+androidComponents {
+    // README와 홈페이지의 다운로드 링크(releases/latest/download/BeardyLog.apk)가 이 이름을 쓰므로 버전을 붙이지 않는다
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.outputs.forEach { it.outputFileName.set("BeardyLog.apk") }
     }
 }
 

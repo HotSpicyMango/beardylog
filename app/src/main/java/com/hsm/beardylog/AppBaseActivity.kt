@@ -261,7 +261,11 @@ abstract class AppBaseActivity : AppCompatActivity() {
             // 가로 모드에서 전면 카메라(컷아웃)나 3버튼 내비게이션이 옆에 오면 그 폭만큼 화면 전체(레일·하단바 포함)를 안쪽으로 민다.
             // 컷아웃은 시스템 바 인셋에 포함되지 않아 따로 합쳐야 한다.
             val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            val bottom = if (bottomBar != null) initialBottom else initialBottom + bars.bottom
+            // 화면을 시스템 바 뒤까지 그리면 adjustResize가 창을 줄여 주지 않으므로, 입력 칸이 가리지 않게 키보드 높이만큼 직접 줄인다
+            val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            val bottom = initialBottom + maxOf(keyboard, if (bottomBar != null) 0 else bars.bottom)
+            // 하단바는 키보드 위로 따라 올라오지 않고 키보드 뒤 제자리에 둔다
+            bottomBar?.translationY = keyboard.toFloat()
             view.setPadding(initialLeft + safe.left, initialTop + safe.top, initialRight + safe.right, bottom)
             bottomBar?.setPadding(bottomBar.paddingLeft, bottomBar.paddingTop, bottomBar.paddingRight, bottomBarInitialPadding + bars.bottom)
             insets
@@ -269,22 +273,29 @@ abstract class AppBaseActivity : AppCompatActivity() {
         ViewCompat.requestApplyInsets(root)
     }
 
-    /** 입력 중인 EditText 바깥을 탭하면 포커스를 해제하고 키보드를 자연스럽게 내린다. */
+    private var editTextTouchedOutside: EditText? = null
+
+    /** 입력 중인 EditText 바깥을 탭하면 포커스를 해제하고 키보드를 자연스럽게 내린다.
+     *  누르는 순간 내리면 화면이 늘어나며 버튼이 손가락 밑에서 밀려나 눌림이 취소되므로, 손을 뗄 때 내린다. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.action == MotionEvent.ACTION_DOWN) {
-            currentFocus?.let { focused ->
-                if (focused is EditText) {
-                    val touchedRect = Rect()
-                    focused.getGlobalVisibleRect(touchedRect)
-                    if (!touchedRect.contains(event.rawX.toInt(), event.rawY.toInt())) {
-                        focused.clearFocus()
-                        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-                        imm.hideSoftInputFromWindow(focused.windowToken, 0)
-                    }
-                }
+            editTextTouchedOutside = (currentFocus as? EditText)?.takeIf { focused ->
+                val touchedRect = Rect()
+                focused.getGlobalVisibleRect(touchedRect)
+                !touchedRect.contains(event.rawX.toInt(), event.rawY.toInt())
             }
         }
-        return super.dispatchTouchEvent(event)
+        val handled = super.dispatchTouchEvent(event)
+        if (event.action == MotionEvent.ACTION_UP || event.action == MotionEvent.ACTION_CANCEL) {
+            // 다른 입력 칸을 눌러 포커스가 옮겨 갔으면 키보드를 그대로 둔다
+            editTextTouchedOutside?.takeIf { it === currentFocus }?.let { focused ->
+                focused.clearFocus()
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                imm.hideSoftInputFromWindow(focused.windowToken, 0)
+            }
+            editTextTouchedOutside = null
+        }
+        return handled
     }
 
     internal fun showBriefToast(message: String) {
